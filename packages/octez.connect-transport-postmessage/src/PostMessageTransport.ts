@@ -215,7 +215,9 @@ export class PostMessageTransport<
 
         const connectionContext: ConnectionContext = {
           origin: Origin.EXTENSION,
-          id: context.id
+          id: context.id,
+          // the message decrypted with this peer's key, so it was sent by this peer
+          peerPublicKey: publicKey
         }
 
         this.notifyListeners(message, connectionContext).catch((error) => {
