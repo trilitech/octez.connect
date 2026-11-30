@@ -313,12 +313,24 @@ describe('useConnect hook', () => {
     })
 
     const windowOpenSpy = jest.spyOn(window, 'open').mockImplementation(() => null)
+    // The deep link opens from this page through a detached anchor, not in a new tab.
+    const fakeAnchor = document.createElement('a')
+    const setAttributeSpy = jest.spyOn(fakeAnchor, 'setAttribute')
+    const dispatchEventSpy = jest.spyOn(fakeAnchor, 'dispatchEvent').mockImplementation(() => true)
+    const originalCreateElement = document.createElement.bind(document)
+    const createElementSpy = jest
+      .spyOn(document, 'createElement')
+      .mockImplementation((tag: string) => (tag === 'a' ? fakeAnchor : originalCreateElement(tag)))
 
     await act(async () => {
       await result.current[13]()
     })
 
-    expect(windowOpenSpy).toHaveBeenCalledWith('https://example.com/tzip10', '_blank', 'noopener')
+    expect(windowOpenSpy).not.toHaveBeenCalled()
+    expect(setAttributeSpy).toHaveBeenCalledWith('href', 'https://example.com/tzip10')
+    expect(setAttributeSpy).toHaveBeenCalledWith('rel', 'noopener')
+    expect(dispatchEventSpy).toHaveBeenCalled()
+    createElementSpy.mockRestore()
 
     const storedWallet = JSON.parse(localStorage.getItem(StorageKey.LAST_SELECTED_WALLET)!)
     expect(storedWallet).toEqual({
