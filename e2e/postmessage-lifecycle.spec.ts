@@ -92,7 +92,14 @@ test('constructor-time encrypted delivery remains available before connect', asy
     return window.lifecycle.messages('a')
   })
   expect(messages).toEqual([
-    { message: 'before connect', context: { origin: 'extension', id: 'fixture-extension' } }
+    {
+      message: 'before connect',
+      context: {
+        origin: 'extension',
+        id: 'fixture-extension',
+        peerPublicKey: expect.any(String)
+      }
+    }
   ])
 })
 
