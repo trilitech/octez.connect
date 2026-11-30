@@ -14,7 +14,8 @@ jest.mock('@tezos-x/octez.connect-core', () => {
     })),
     PermissionManager: jest.fn().mockImplementation(() => ({})),
     AppMetadataManager: jest.fn().mockImplementation(() => ({})),
-    getSenderId: jest.fn().mockResolvedValue('sender-id'),
+    // the dApp on connection 'conn-1' is the sender 'dapp'
+    getSenderId: jest.fn(async (key: string) => (key === 'conn-1' ? 'dapp' : 'sender-id')),
     Logger: jest.fn().mockImplementation(() => ({ log: jest.fn(), warn: jest.fn() }))
   }
 })

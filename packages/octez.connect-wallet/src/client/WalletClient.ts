@@ -182,6 +182,10 @@ export class WalletClient extends Client {
           return
         }
 
+        if (!(await this.isSenderBoundToConnection(typedMessage.senderId, connectionContext))) {
+          return
+        }
+
         if (!this.pendingRequests.some((request) => request[0].id === message.id)) {
           this.pendingRequests.push([typedMessage, connectionContext])
 
@@ -211,6 +215,10 @@ export class WalletClient extends Client {
 
         // Filter out response types (echoed back from Matrix room)
         if (!validRequestTypes.includes(typedMessage.type)) {
+          return
+        }
+
+        if (!(await this.isSenderBoundToConnection(typedMessage.senderId, connectionContext))) {
           return
         }
 
@@ -674,6 +682,45 @@ export class WalletClient extends Client {
     } else {
       await transport.send(serializedMessage)
     }
+  }
+
+  /**
+   * Checks that the sender ID of an incoming request is the one of the peer whose connection the
+   * request arrived on, before anything is stored or looked up under that sender ID.
+   *
+   * On the P2P and WalletConnect transports the listener is registered per peer and
+   * `connectionContext.id` is that peer's public key. A P2P peer's senderId is
+   * `getSenderId(publicKey)`; a WalletConnect peer's senderId is its raw public key. The expected
+   * value is derived from the connection alone, so the first request of a peer that is not paired
+   * yet is checked the same way. A request that does not match is dropped: no acknowledgement, no
+   * pending request, no app metadata stored, nothing for the wallet callback.
+   *
+   * On the extension (postMessage) transport `connectionContext.id` is the browser extension id,
+   * not a peer key, so the binding cannot be expressed with it and the previous behaviour is kept.
+   */
+  private async isSenderBoundToConnection(
+    senderId: string | undefined,
+    connectionContext: ConnectionContext
+  ): Promise<boolean> {
+    let expected: string
+    if (connectionContext?.origin === Origin.P2P) {
+      expected = await getSenderId(connectionContext.id)
+    } else if (connectionContext?.origin === Origin.WALLETCONNECT) {
+      expected = connectionContext.id
+    } else {
+      return true
+    }
+
+    if (senderId === expected) {
+      return true
+    }
+
+    logger.warn(
+      'handleResponse',
+      'dropping a request whose sender does not match the connection it arrived on'
+    )
+
+    return false
   }
 
   /**
