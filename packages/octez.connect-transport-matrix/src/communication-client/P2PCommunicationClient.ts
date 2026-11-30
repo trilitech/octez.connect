@@ -998,8 +998,8 @@ export class P2PCommunicationClient extends CommunicationClient {
         const peers = await manager.getPeers()
         await Promise.all(
           peers.map(async (peer) => {
-            const hash = `@${await getHexHash(Buffer.from(peer.publicKey, 'hex'))}`
-            if (hash === senderHash && peer.relayServer !== relayServer) {
+            const peerHash = `@${await getHexHash(Buffer.from(peer.publicKey, 'hex'))}`
+            if (peerHash === senderHash && peer.relayServer !== relayServer) {
               peer.relayServer = relayServer
               await manager.addPeer(peer as ExtendedP2PPairingResponse)
             }

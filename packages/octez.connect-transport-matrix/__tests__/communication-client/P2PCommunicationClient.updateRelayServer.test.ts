@@ -35,9 +35,12 @@ describe('P2PCommunicationClient.updateRelayServer without a global localStorage
 
     data = {}
     const storage = {
-      get: jest.fn(async (key: string) => data[key]),
+      // copy on get/set, like a real storage: an in-place mutation must not count as a write
+      get: jest.fn(async (key: string) =>
+        data[key] === undefined ? undefined : JSON.parse(JSON.stringify(data[key]))
+      ),
       set: jest.fn(async (key: string, value: any) => {
-        data[key] = value
+        data[key] = JSON.parse(JSON.stringify(value))
       }),
       delete: jest.fn(async (key: string) => {
         delete data[key]
@@ -69,6 +72,19 @@ describe('P2PCommunicationClient.updateRelayServer without a global localStorage
     expect(data[StorageKey.TRANSPORT_P2P_PEERS_DAPP].map((p: any) => p.relayServer)).toEqual([
       'old.relay',
       'new.relay:8448'
+    ])
+  })
+
+  it('updates the same peer when it is in both lists', async () => {
+    data[StorageKey.TRANSPORT_P2P_PEERS_WALLET] = [peer('aa', 'old.relay')]
+    data[StorageKey.TRANSPORT_P2P_PEERS_DAPP] = [peer('aa', 'old.relay'), peer('bb', 'old.relay')]
+
+    await client.updateRelayServer('@hash-aa:new.relay')
+
+    expect(data[StorageKey.TRANSPORT_P2P_PEERS_WALLET][0].relayServer).toBe('new.relay')
+    expect(data[StorageKey.TRANSPORT_P2P_PEERS_DAPP].map((p: any) => p.relayServer)).toEqual([
+      'new.relay',
+      'old.relay'
     ])
   })
 
