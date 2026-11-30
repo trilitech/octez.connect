@@ -321,28 +321,9 @@ async function showDecodedOperation(root: HTMLElement, payload: string): Promise
 }
 
 function getOperationContent(request: UIOperationRequest): string {
-  const opsHtml = request.operations
-    .map((op, i) => {
-      let details = `<div class="font-medium capitalize">${escapeHtml(op.kind)}</div>`
-
-      if (op.destination) {
-        const truncDest = escapeHtml(`${op.destination.slice(0, 8)}...${op.destination.slice(-6)}`)
-        details += `<div class="text-xs text-gray-400">To: ${truncDest}</div>`
-      }
-
-      if (op.amount) {
-        const tez = parseInt(op.amount) / 1_000_000
-        details += `<div class="text-xs text-gray-400">Amount: ${escapeHtml(tez)} XTZ</div>`
-      }
-
-      if (op.delegate) {
-        const truncDelegate = escapeHtml(`${op.delegate.slice(0, 8)}...${op.delegate.slice(-6)}`)
-        details += `<div class="text-xs text-gray-400">Delegate: ${truncDelegate}</div>`
-      }
-
-      return `<div class="px-3 py-2 bg-gray-700 rounded">${details}</div>`
-    })
-    .join('')
+  // The same renderer as for decoded sign requests: full addresses, amount, fee, limits,
+  // entrypoint and the complete operation content, so both views show the same things.
+  const opsHtml = request.operations.map((op) => renderDecodedContent(op as DecodedContent)).join('')
 
   return `
     <div class="space-y-3">
