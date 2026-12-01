@@ -300,8 +300,15 @@ const useConnect = (
 
     if (p2pPayload) {
       const link = getTzip10Link(wallet?.deepLink || '', await asSyncCode(p2pPayload))
-      // In this tab: a new one would be left behind, empty, in Safari once the app opens.
-      openDeepLink(link)
+      // App links open in this tab: a new one would be left behind, empty, in Safari once the
+      // app opens. Web links (and a missing deepLink, which gives a relative URL) keep the new
+      // tab, so they can't replace the dApp page.
+      const { protocol } = new URL(link, window.location.href)
+      if (protocol === 'http:' || protocol === 'https:') {
+        window.open(link, '_blank', 'noopener')
+      } else {
+        openDeepLink(link)
+      }
     }
 
     localStorage.setItem(

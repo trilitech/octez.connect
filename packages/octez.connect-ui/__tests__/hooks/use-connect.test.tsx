@@ -5,6 +5,7 @@ import { windowRef } from '@tezos-x/octez.connect-core'
 import getDefaultLogo from '../../src/ui/alert/getDefautlLogo'
 import { OSLink } from '../../src/utils/wallets'
 import { AlertState } from '../../src/ui/common'
+import { getTzip10Link } from '../../src/utils/get-tzip10-link'
 
 jest.mock('../../src/utils/get-tzip10-link', () => ({
   getTzip10Link: jest.fn().mockReturnValue('https://example.com/tzip10')
@@ -313,7 +314,9 @@ describe('useConnect hook', () => {
     })
 
     const windowOpenSpy = jest.spyOn(window, 'open').mockImplementation(() => null)
-    // The deep link opens from this page through a detached anchor, not in a new tab.
+    // An app link opens from this page through a detached anchor, not in a new tab.
+    const appLink = 'signet://?type=tzip10&data=test'
+    ;(getTzip10Link as jest.Mock).mockReturnValueOnce(appLink)
     const fakeAnchor = document.createElement('a')
     const setAttributeSpy = jest.spyOn(fakeAnchor, 'setAttribute')
     const dispatchEventSpy = jest.spyOn(fakeAnchor, 'dispatchEvent').mockImplementation(() => true)
@@ -322,15 +325,23 @@ describe('useConnect hook', () => {
       .spyOn(document, 'createElement')
       .mockImplementation((tag: string) => (tag === 'a' ? fakeAnchor : originalCreateElement(tag)))
 
+    try {
+      await act(async () => {
+        await result.current[13]()
+      })
+    } finally {
+      createElementSpy.mockRestore()
+    }
+
+    expect(windowOpenSpy).not.toHaveBeenCalled()
+    expect(setAttributeSpy).toHaveBeenCalledWith('href', appLink)
+    expect(dispatchEventSpy).toHaveBeenCalled()
+
+    // A web link still opens in a new tab, so it can't replace the dApp page.
     await act(async () => {
       await result.current[13]()
     })
-
-    expect(windowOpenSpy).not.toHaveBeenCalled()
-    expect(setAttributeSpy).toHaveBeenCalledWith('href', 'https://example.com/tzip10')
-    expect(setAttributeSpy).toHaveBeenCalledWith('rel', 'noopener')
-    expect(dispatchEventSpy).toHaveBeenCalled()
-    createElementSpy.mockRestore()
+    expect(windowOpenSpy).toHaveBeenCalledWith('https://example.com/tzip10', '_blank', 'noopener')
 
     const storedWallet = JSON.parse(localStorage.getItem(StorageKey.LAST_SELECTED_WALLET)!)
     expect(storedWallet).toEqual({
