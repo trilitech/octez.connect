@@ -1,5 +1,5 @@
-import { Client, getSenderId } from '@tezos-x/octez.connect-core'
-import { BeaconMessageType } from '@tezos-x/octez.connect-types'
+import { Client, getSenderId, Serializer } from '@tezos-x/octez.connect-core'
+import { BeaconErrorType, BeaconMessageType } from '@tezos-x/octez.connect-types'
 import { WalletClient } from '../../src/client/WalletClient'
 import { OutgoingResponseInterceptor } from '../../src/interceptors/OutgoingResponseInterceptor'
 
@@ -89,12 +89,28 @@ const permission = (dialect: Dialect, senderId: string, appMetadata: Record<stri
 describe('WalletClient: a request must come from the peer whose connection it arrived on', () => {
   let client: WalletClient
   let callback: jest.Mock
+  let transportSend: jest.Mock
 
   beforeEach(async () => {
     jest.clearAllMocks()
     jest.spyOn(Client.prototype, 'init').mockResolvedValue('x' as any)
     client = new WalletClient({ name: 'w', storage: memoryStorage() as any })
     jest.spyOn(client as any, '_connect').mockResolvedValue(undefined)
+    // Real response interceptor: the error replies are checked as they go on the wire.
+    ;(OutgoingResponseInterceptor.intercept as jest.Mock).mockImplementation(
+      jest.requireActual('../../src/interceptors/OutgoingResponseInterceptor')
+        .OutgoingResponseInterceptor.intercept
+    )
+    // A transport with two paired peers; `send` records the destination peer.
+    transportSend = jest.fn().mockResolvedValue(undefined)
+    ;(client as any)._transport.resolve({
+      type: 'p2p',
+      getPeers: async () => [
+        { publicKey: KEY_A, protocolVersion: 2 },
+        { publicKey: KEY_B, protocolVersion: 2 }
+      ],
+      send: transportSend
+    })
     callback = jest.fn()
     await client.connect(callback)
   })
@@ -104,6 +120,30 @@ describe('WalletClient: a request must come from the peer whose connection it ar
   const meta = {
     addAppMetadata: (m: any) => (client as any).appMetadataManager.addAppMetadata(m),
     getAppMetadata: (id: string) => (client as any).appMetadataManager.getAppMetadata(id)
+  }
+
+  // Exactly one message was sent, to the peer of the connection, and it is an error with the
+  // request's id in the request's dialect (flat for v2, wrapped for v3/v4).
+  const expectErrorReplyToOnly = async (key: string, dialect: Dialect, id: string) => {
+    expect(transportSend).toHaveBeenCalledTimes(1)
+    const [payload, peer] = transportSend.mock.calls[0]
+    expect(peer).toMatchObject({ publicKey: key })
+    const sent: any = await new Serializer((client as any).getPeerProtocolVersion(peer)).deserialize(
+      payload
+    )
+    expect(sent.id).toBe(id)
+    expect(sent.version).toBe(dialect)
+    if (dialect === '2') {
+      expect(sent).toMatchObject({
+        type: BeaconMessageType.Error,
+        errorType: BeaconErrorType.PARAMETERS_INVALID_ERROR
+      })
+    } else {
+      expect(sent.message).toMatchObject({
+        type: BeaconMessageType.Error,
+        error: { type: BeaconErrorType.PARAMETERS_INVALID_ERROR }
+      })
+    }
   }
 
   const pair = async (origin: Origin, key: string, name: string) => {
@@ -128,7 +168,7 @@ describe('WalletClient: a request must come from the peer whose connection it ar
 
       expect(callback).not.toHaveBeenCalled()
       expect((client as any).pendingRequests).toHaveLength(0)
-      expect(OutgoingResponseInterceptor.intercept).not.toHaveBeenCalled()
+      await expectErrorReplyToOnly(KEY_A, dialect, 'op1')
     })
 
     it('a request on A\'s connection naming an unknown sender does not reach the wallet', async () => {
@@ -137,6 +177,27 @@ describe('WalletClient: a request must come from the peer whose connection it ar
       await send(operation(dialect, await senderOf(origin, KEY_C)), origin, KEY_A)
 
       expect(callback).not.toHaveBeenCalled()
+      expect((client as any).pendingRequests).toHaveLength(0)
+      await expectErrorReplyToOnly(KEY_A, dialect, 'op1')
+    })
+
+    it('the error goes to the connection\'s peer, not to the sender named in the request', async () => {
+      await pair(origin, KEY_A, 'A')
+      const idB = await pair(origin, KEY_B, 'B')
+
+      await send(operation(dialect, idB), origin, KEY_A)
+
+      expect(transportSend).toHaveBeenCalledTimes(1)
+      expect(transportSend.mock.calls[0][1]).toMatchObject({ publicKey: KEY_A })
+    })
+
+    it('no error is sent when the connection has no known peer (it would be broadcast)', async () => {
+      await pair(origin, KEY_A, 'A')
+
+      await send(operation(dialect, await senderOf(origin, KEY_B)), origin, KEY_C)
+
+      expect(callback).not.toHaveBeenCalled()
+      expect(transportSend).not.toHaveBeenCalled()
     })
 
     it('a permission request on A\'s connection that names B does not overwrite B\'s metadata', async () => {
@@ -146,6 +207,7 @@ describe('WalletClient: a request must come from the peer whose connection it ar
       await send(permission(dialect, idB, { senderId: idB, name: 'Fake B' }), origin, KEY_A)
 
       expect(callback).not.toHaveBeenCalled()
+      await expectErrorReplyToOnly(KEY_A, dialect, 'pr1')
       expect(await meta.getAppMetadata(idB)).toEqual({ senderId: idB, name: 'B', icon: 'B.png' })
     })
 
