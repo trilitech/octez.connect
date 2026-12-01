@@ -2,6 +2,7 @@ import { Logger, windowRef } from '@tezos-x/octez.connect-core'
 import { StorageKey, ExtensionMessage, ExtensionMessageTarget } from '@tezos-x/octez.connect-types'
 import { useState } from 'react'
 import { getTzip10Link } from '../../../utils/get-tzip10-link'
+import { openDeepLink } from '../../../utils/open-deep-link'
 import { isTwBrowser, isAndroid, isMobileOS, isIOS } from '../../../utils/platform'
 import { MergedWallet, OSLink } from '../../../utils/wallets'
 import getDefaultLogo from '../getDefautlLogo'
@@ -123,12 +124,7 @@ const useConnect = (
         if (isAndroid(window)) {
           window.open(link, '_blank', 'noopener')
         } else {
-          const a = document.createElement('a')
-          a.setAttribute('href', link)
-          a.setAttribute('rel', 'noopener')
-          a.dispatchEvent(
-            new MouseEvent('click', { view: window, bubbles: true, cancelable: true })
-          )
+          openDeepLink(link)
         }
 
         setIsLoading(false)
@@ -246,10 +242,7 @@ const useConnect = (
     if (isAndroid(window)) {
       window.open(link, '_blank', 'noopener')
     } else {
-      const a = document.createElement('a')
-      a.setAttribute('href', link)
-      a.setAttribute('rel', 'noopener')
-      a.dispatchEvent(new MouseEvent('click', { view: window, bubbles: true, cancelable: true }))
+      openDeepLink(link)
     }
   }
 
@@ -307,7 +300,15 @@ const useConnect = (
 
     if (p2pPayload) {
       const link = getTzip10Link(wallet?.deepLink || '', await asSyncCode(p2pPayload))
-      window.open(link, '_blank', 'noopener')
+      // App links open in this tab: a new one would be left behind, empty, in Safari once the
+      // app opens. Web links (and a missing deepLink, which gives a relative URL) keep the new
+      // tab, so they can't replace the dApp page.
+      const { protocol } = new URL(link, window.location.href)
+      if (protocol === 'http:' || protocol === 'https:') {
+        window.open(link, '_blank', 'noopener')
+      } else {
+        openDeepLink(link)
+      }
     }
 
     localStorage.setItem(
