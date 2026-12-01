@@ -181,14 +181,19 @@ describe('WalletClient: a request must come from the peer whose connection it ar
       await expectErrorReplyToOnly(KEY_A, dialect, 'op1')
     })
 
-    it('the error goes to the connection\'s peer, not to the sender named in the request', async () => {
+    it('a failing send of the error reply is caught and the request is still not served', async () => {
       await pair(origin, KEY_A, 'A')
       const idB = await pair(origin, KEY_B, 'B')
+      transportSend.mockRejectedValue(new Error('send boom'))
 
-      await send(operation(dialect, idB), origin, KEY_A)
+      // The message handler resolves; the rejection of the send is not left unhandled (jest fails
+      // the test on an uncaught rejection, so let the event loop turn before the test ends).
+      await expect(send(operation(dialect, idB), origin, KEY_A)).resolves.toBeUndefined()
+      await new Promise((resolve) => setTimeout(resolve, 0))
 
       expect(transportSend).toHaveBeenCalledTimes(1)
-      expect(transportSend.mock.calls[0][1]).toMatchObject({ publicKey: KEY_A })
+      expect(callback).not.toHaveBeenCalled()
+      expect((client as any).pendingRequests).toHaveLength(0)
     })
 
     it('no error is sent when the connection has no known peer (it would be broadcast)', async () => {

@@ -764,6 +764,9 @@ export class WalletClient extends Client {
         description: 'The sender of the request does not match the connection it was received on'
       }
 
+      // The interceptor does not await its callback, so the callback only captures the built
+      // response; the send happens below, inside this try, so a failure is caught here.
+      let response: BeaconMessage | undefined
       await OutgoingResponseInterceptor.intercept({
         senderId: await getSenderId(await this.beaconId),
         request,
@@ -771,14 +774,20 @@ export class WalletClient extends Client {
         ownAppMetadata: await this.getOwnAppMetadata(),
         permissionManager: this.permissionManager,
         appMetadataManager: this.appMetadataManager,
-        interceptorCallback: async (response: BeaconMessage): Promise<void> => {
-          const serialized = await new Serializer(this.getPeerProtocolVersion(peer)).serialize(
-            response
-          )
-          await transport.send(serialized, peer)
+        interceptorCallback: async (built: BeaconMessage): Promise<void> => {
+          response = built
         },
         blockchains: this.blockchains
       })
+
+      if (!response) {
+        logger.warn('handleResponse', 'no error reply was built, nothing sent')
+
+        return
+      }
+
+      const serialized = await new Serializer(this.getPeerProtocolVersion(peer)).serialize(response)
+      await transport.send(serialized, peer)
     } catch (error) {
       logger.warn('handleResponse', 'could not send the error reply', error)
     }
@@ -795,9 +804,7 @@ export class WalletClient extends Client {
    * WalletConnect peer's senderId is its raw public key, not the hash.
    *
    * On the extension (postMessage) transport `connectionContext.id` is the browser extension id,
-   * not a peer key, so it cannot be compared with the peer's key and the previous behaviour is
-   * kept here. A binding for that transport needs the peer's key from another field of the
-   * connection context (`ConnectionContext.peerPublicKey`, where a transport provides it).
+   * not a peer key, so the binding cannot be expressed with it and the previous behaviour is kept.
    */
   private async disconnect(senderId: string, connectionContext?: ConnectionContext) {
     const transport = await this.transport
