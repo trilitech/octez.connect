@@ -63,7 +63,8 @@ export class LocalStorage extends Storage {
         } else {
           callback({
             eventType: 'entryModified',
-            key: this.getPrefixedKey(event.key),
+            // event.key is the raw localStorage key, already prefixed by set()
+            key: event.key,
             oldValue: event.oldValue,
             newValue: event.newValue
           })
