@@ -3,7 +3,7 @@ import { StorageKey, ExtensionMessage, ExtensionMessageTarget } from '@tezos-x/o
 import { useState } from 'react'
 import { getTzip10Link } from '../../../utils/get-tzip10-link'
 import { openDeepLink } from '../../../utils/open-deep-link'
-import { isTwBrowser, isAndroid, isMobileOS, isIOS } from '../../../utils/platform'
+import { isTwBrowser, isAndroid, isMobileOS, isIOS, isSafari } from '../../../utils/platform'
 import { MergedWallet, OSLink } from '../../../utils/wallets'
 import getDefaultLogo from '../getDefautlLogo'
 import { hasWalletConnectSymKey } from '../../../utils/walletconnect'
@@ -300,11 +300,14 @@ const useConnect = (
 
     if (p2pPayload) {
       const link = getTzip10Link(wallet?.deepLink || '', await asSyncCode(p2pPayload))
-      // App links open in this tab: a new one would be left behind, empty, in Safari once the
-      // app opens. Web links (and a missing deepLink, which gives a relative URL) keep the new
-      // tab, so they can't replace the dApp page.
+      // In Safari an app link opens in this tab: a new one would be left behind, empty, once
+      // the app opens. Other browsers keep the new tab: a same-tab navigation to an app link
+      // fires `beforeunload` on this page although it stays, which ends this tab's leadership
+      // in MultiTabChannel and shows any unsaved-changes prompt the dApp has. Web links (and a
+      // missing deepLink, which gives a relative URL) always use a new tab, so they can't
+      // replace the dApp page.
       const { protocol } = new URL(link, window.location.href)
-      if (protocol === 'http:' || protocol === 'https:') {
+      if (protocol === 'http:' || protocol === 'https:' || !isSafari(window)) {
         window.open(link, '_blank', 'noopener')
       } else {
         openDeepLink(link)

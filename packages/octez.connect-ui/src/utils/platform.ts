@@ -47,6 +47,12 @@ export const isIOS = (win: Window): boolean =>
 export const isAndroid = (win: Window): boolean =>
   !isPrivacyBrowser(win) && testUserAgent(win, /android|sink/i)
 
+// Safari's user agent says "Safari"; so do Chrome, Edge, Opera and Firefox/Chrome on iOS, which also
+// name themselves, and Android browsers.
+export const isSafari = (win: Window): boolean =>
+  testUserAgent(win, /Safari/i) &&
+  !testUserAgent(win, /Chrome|Chromium|CriOS|FxiOS|EdgiOS|Edg\/|OPR\/|OPiOS|Android/i)
+
 export const isTwBrowser = (win: Window): boolean => win && (win as any).ethereum?.isTrust == true
 
 export const isDesktop = (win: Window): boolean => !isMobile(win)
