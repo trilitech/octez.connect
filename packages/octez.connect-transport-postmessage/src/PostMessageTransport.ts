@@ -53,6 +53,12 @@ export class PostMessageTransport<
     return new Promise((resolve) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const fn = (event: any): void => {
+        // Only the extension's content script (which posts on this page's own window)
+        // may answer; ignore replies from other windows or origins.
+        if (event.source !== windowRef || event.origin !== windowRef.location.origin) {
+          return
+        }
+
         const data = event.data as ExtensionMessage<string>
         if (data && data.payload === 'pong') {
           resolve(true)
