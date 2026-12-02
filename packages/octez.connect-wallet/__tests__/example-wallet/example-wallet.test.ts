@@ -255,3 +255,83 @@ describe('example wallet: toUIFormat refuses an inconsistent sign request', () =
     })
   })
 })
+
+describe('example wallet: operation request details', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="app"></div>'
+  })
+  afterEach(() => hideApprovalModal())
+
+  const operationRequest = (operations: unknown[]) => ({
+    id: 'o1',
+    type: 'operation' as const,
+    appName: 'App',
+    network: { type: 'mainnet' },
+    operations
+  })
+
+  const modalText = (): string => (document.querySelector('#approval-modal') as HTMLElement).textContent as string
+
+  it('shows the fee, the limits and the contract call', async () => {
+    await renderApprovalModal(
+      operationRequest([
+        {
+          kind: 'transaction',
+          destination: DESTINATION,
+          amount: '1500000',
+          fee: '1234',
+          gas_limit: '5678',
+          storage_limit: '910',
+          parameters: { entrypoint: 'transfer', value: { prim: 'Unit', args: ['arg-marker'] } }
+        }
+      ]) as any,
+      jest.fn(),
+      jest.fn()
+    )
+    const text = modalText()
+    expect(text).toContain(`Destination: ${DESTINATION}`)
+    expect(text).toContain('Amount: 1.5 XTZ (1500000 mutez)')
+    expect(text).toContain('Fee: 0.001234 XTZ (1234 mutez)')
+    expect(text).toContain('Gas limit: 5678')
+    expect(text).toContain('Storage limit: 910')
+    expect(text).toContain('Entrypoint: transfer')
+    // The arguments are in the full operation content.
+    expect(text).toContain('arg-marker')
+  })
+
+  it('shows every field of an unknown kind, with a notice', async () => {
+    await renderApprovalModal(
+      operationRequest([{ kind: 'mystery_op', fee: '7', extra_field: 'extra-marker' }]) as any,
+      jest.fn(),
+      jest.fn()
+    )
+    const text = modalText()
+    expect(text).toContain('Unknown operation kind')
+    expect(text).toContain('extra-marker')
+    expect(text).toContain('"fee": "7"')
+  })
+
+  it('escapes HTML in every field', async () => {
+    const hostile = '<img src=x onerror="window.__pwned=1">'
+    await renderApprovalModal(
+      operationRequest([
+        {
+          kind: 'transaction',
+          destination: hostile,
+          amount: hostile,
+          fee: hostile,
+          gas_limit: hostile,
+          storage_limit: hostile,
+          parameters: { entrypoint: hostile, value: hostile }
+        },
+        { kind: hostile, extra: hostile }
+      ]) as any,
+      jest.fn(),
+      jest.fn()
+    )
+    const root = document.querySelector('#approval-modal') as HTMLElement
+    expect(root.querySelectorAll('img, script, [onerror]')).toHaveLength(0)
+    expect(root.textContent).toContain('<img src=x onerror=')
+    expect((window as any).__pwned).toBeUndefined()
+  })
+})

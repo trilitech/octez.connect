@@ -150,3 +150,49 @@ describe('PostMessageTransport connection context', () => {
     expect(received).toEqual([{ origin: 'extension', id: 'ext-1', peerPublicKey: 'peer-A-key' }])
   })
 })
+
+describe('PostMessageTransport.isAvailable', () => {
+  const pong = (init: MessageEventInit): void => {
+    window.dispatchEvent(new MessageEvent('message', { data: { payload: 'pong' }, ...init }))
+  }
+
+  const settled = async (promise: Promise<boolean>): Promise<boolean | 'pending'> => {
+    const pending = Symbol('pending')
+    const result = await Promise.race([
+      promise,
+      new Promise((resolve) => setTimeout(() => resolve(pending), 50))
+    ])
+    return result === pending ? 'pending' : (result as boolean)
+  }
+
+  it('accepts a pong posted by this page on its own origin', async () => {
+    const result = PostMessageTransport.isAvailable()
+    pong({ source: window, origin: window.location.origin })
+
+    expect(await settled(result)).toBe(true)
+  })
+
+  it('ignores a pong from another window', async () => {
+    const other = document.createElement('iframe')
+    document.body.appendChild(other)
+    const result = PostMessageTransport.isAvailable()
+    pong({ source: other.contentWindow, origin: window.location.origin })
+
+    expect(await settled(result)).toBe('pending')
+
+    // Unblock: a genuine reply still resolves the same call.
+    pong({ source: window, origin: window.location.origin })
+    expect(await settled(result)).toBe(true)
+    other.remove()
+  })
+
+  it('ignores a pong from another origin', async () => {
+    const result = PostMessageTransport.isAvailable()
+    pong({ source: window, origin: 'https://other.example' })
+
+    expect(await settled(result)).toBe('pending')
+
+    pong({ source: window, origin: window.location.origin })
+    expect(await settled(result)).toBe(true)
+  })
+})

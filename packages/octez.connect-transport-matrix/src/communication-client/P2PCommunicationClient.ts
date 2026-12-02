@@ -987,20 +987,26 @@ export class P2PCommunicationClient extends CommunicationClient {
     }
     const senderHash = split.shift()
     const relayServer = split.join(':')
-    const manager = localStorage.getItem('beacon:communication-peers-dapp')
-      ? new PeerManager(this.storage, StorageKey.TRANSPORT_P2P_PEERS_DAPP)
-      : new PeerManager(this.storage, StorageKey.TRANSPORT_P2P_PEERS_WALLET)
-    const peers = await manager.getPeers()
-    const promiseArray = peers.map(async (peer) => {
-      const hash = `@${await getHexHash(Buffer.from(peer.publicKey, 'hex'))}`
-      if (hash === senderHash) {
-        if (peer.relayServer !== relayServer) {
-          peer.relayServer = relayServer
-          await manager.addPeer(peer as ExtendedP2PPairingResponse)
-        }
-      }
-    })
-    await Promise.all(promiseArray)
+    // Look the sender up in both peer lists through the injected storage: the role (dApp or wallet)
+    // is not guessed from a global, which does not exist on React Native.
+    const managers = [
+      new PeerManager(this.storage, StorageKey.TRANSPORT_P2P_PEERS_DAPP),
+      new PeerManager(this.storage, StorageKey.TRANSPORT_P2P_PEERS_WALLET)
+    ]
+    await Promise.all(
+      managers.map(async (manager) => {
+        const peers = await manager.getPeers()
+        await Promise.all(
+          peers.map(async (peer) => {
+            const peerHash = `@${await getHexHash(Buffer.from(peer.publicKey, 'hex'))}`
+            if (peerHash === senderHash && peer.relayServer !== relayServer) {
+              peer.relayServer = relayServer
+              await manager.addPeer(peer as ExtendedP2PPairingResponse)
+            }
+          })
+        )
+      })
+    )
   }
 
   public async isChannelOpenMessage(
