@@ -182,6 +182,12 @@ export class WalletClient extends Client {
           return
         }
 
+        if (!(await this.isSenderBoundToConnection(typedMessage.senderId, connectionContext))) {
+          await this.refuseUnboundRequest(typedMessage, connectionContext)
+
+          return
+        }
+
         if (!this.pendingRequests.some((request) => request[0].id === message.id)) {
           this.pendingRequests.push([typedMessage, connectionContext])
 
@@ -211,6 +217,12 @@ export class WalletClient extends Client {
 
         // Filter out response types (echoed back from Matrix room)
         if (!validRequestTypes.includes(typedMessage.type)) {
+          return
+        }
+
+        if (!(await this.isSenderBoundToConnection(typedMessage.senderId, connectionContext))) {
+          await this.refuseUnboundRequest(typedMessage, connectionContext)
+
           return
         }
 
@@ -686,6 +698,111 @@ export class WalletClient extends Client {
         return connectionContext.peerPublicKey
       default:
         return null
+    }
+  }
+
+  /**
+   * Checks that the sender ID of an incoming request is the one of the peer whose connection the
+   * request arrived on, before anything is stored or looked up under that sender ID.
+   *
+   * On the P2P and WalletConnect transports the listener is registered per peer and
+   * `connectionContext.id` is that peer's public key. A P2P peer's senderId is
+   * `getSenderId(publicKey)`; a WalletConnect peer's senderId is its raw public key. The expected
+   * value is derived from the connection alone, so the first request of a peer that is not paired
+   * yet is checked the same way. A request that does not match is not served: no acknowledgement,
+   * no pending request, no app metadata stored, nothing for the wallet callback. It is answered
+   * with an error by `refuseUnboundRequest`.
+   *
+   * This check applies to the transports whose connection context carries the peer's own key (P2P
+   * and WalletConnect). On the extension (postMessage) transport `connectionContext.id` is the
+   * browser extension id, not the key of the dApp that sent the request, so the sender cannot be
+   * compared with it and the request is accepted as before. A transport that also puts the
+   * peer's key in the connection context (`ConnectionContext.peerPublicKey`, used for the
+   * extension disconnect binding) would make the same comparison possible there; it is not
+   * applied to requests here.
+   */
+  private async isSenderBoundToConnection(
+    senderId: string | undefined,
+    connectionContext: ConnectionContext
+  ): Promise<boolean> {
+    let expected: string
+    if (connectionContext?.origin === Origin.P2P) {
+      expected = await getSenderId(connectionContext.id)
+    } else if (connectionContext?.origin === Origin.WALLETCONNECT) {
+      expected = connectionContext.id
+    } else {
+      return true
+    }
+
+    if (senderId === expected) {
+      return true
+    }
+
+    return false
+  }
+
+  /**
+   * Answers a request that failed `isSenderBoundToConnection` with a Beacon error, on the
+   * connection it arrived on, and stores nothing.
+   *
+   * The destination is the peer resolved from the connection (`connectionContext.id`, the key that
+   * decrypted the message), never the `senderId` written in the message. If that peer cannot be
+   * resolved the reply is not sent: `transport.send` without a peer broadcasts to every paired
+   * peer. The error carries the request id and uses the request's dialect (flat v2 or wrapped
+   * v3/v4), like the other refusals. PARAMETERS_INVALID_ERROR is used because the request is
+   * malformed for this connection; NOT_GRANTED_ERROR would claim that a user declined it.
+   */
+  private async refuseUnboundRequest(
+    request: BeaconRequestMessage | BeaconMessageWrapper<BeaconBaseMessage>,
+    connectionContext: ConnectionContext
+  ): Promise<void> {
+    logger.warn(
+      'handleResponse',
+      'refusing a request whose sender does not match the connection it arrived on'
+    )
+
+    try {
+      const transport = await this.transport
+      const peer = await this.findPeer(connectionContext.id, transport)
+      if (!peer) {
+        logger.warn('handleResponse', 'no peer for this connection, no error reply sent')
+
+        return
+      }
+
+      const errorResponse: BeaconResponseInputMessage = {
+        id: request.id,
+        type: BeaconMessageType.Error,
+        errorType: BeaconErrorType.PARAMETERS_INVALID_ERROR,
+        description: 'The sender of the request does not match the connection it was received on'
+      }
+
+      // The interceptor does not await its callback, so the callback only captures the built
+      // response; the send happens below, inside this try, so a failure is caught here.
+      let response: BeaconMessage | undefined
+      await OutgoingResponseInterceptor.intercept({
+        senderId: await getSenderId(await this.beaconId),
+        request,
+        message: errorResponse,
+        ownAppMetadata: await this.getOwnAppMetadata(),
+        permissionManager: this.permissionManager,
+        appMetadataManager: this.appMetadataManager,
+        interceptorCallback: async (built: BeaconMessage): Promise<void> => {
+          response = built
+        },
+        blockchains: this.blockchains
+      })
+
+      if (!response) {
+        logger.warn('handleResponse', 'no error reply was built, nothing sent')
+
+        return
+      }
+
+      const serialized = await new Serializer(this.getPeerProtocolVersion(peer)).serialize(response)
+      await transport.send(serialized, peer)
+    } catch (error) {
+      logger.warn('handleResponse', 'could not send the error reply', error)
     }
   }
 

@@ -92,6 +92,10 @@ export class IncomingRequestInterceptor {
         delete (dappMetadata as { beaconId?: string }).beaconId
       }
 
+      // Store under the sender the message arrived from, not under the one
+      // the appMetadata claims.
+      dappMetadata = { ...dappMetadata, senderId: message.senderId ?? dappMetadata.senderId }
+
       await appMetadataManager.addAppMetadata(dappMetadata)
       interceptorCallback({ ...message, appMetadata: dappMetadata }, connectionInfo)
 
@@ -102,10 +106,9 @@ export class IncomingRequestInterceptor {
       appMetadataManager,
       message.senderId
     )
-    interceptorCallback(
-      { appMetadata, ...message },
-      connectionInfo
-    )
+    // The stored metadata of the sender comes last: an appMetadata carried by
+    // the request itself must not replace it.
+    interceptorCallback({ ...message, appMetadata }, connectionInfo)
   }
 
   private static async getAppMetadata(
@@ -142,7 +145,7 @@ export class IncomingRequestInterceptor {
         {
           const appMetadata: AppMetadata = {
             ...v3Message.blockchainData.appMetadata,
-            senderId: msg.senderId // Make sure we use the actual senderId, not what the dApp told us
+            senderId: msg.senderId // The envelope's senderId (checked against the connection by WalletClient), not the one inside the dApp's appMetadata
           }
           await appMetadataManager.addAppMetadata(appMetadata)
 
