@@ -20,8 +20,11 @@ jest.mock('../../src/utils/platform', () => ({
   isTwBrowser: jest.fn().mockReturnValue(false),
   isAndroid: jest.fn().mockReturnValue(false),
   isMobileOS: jest.fn().mockReturnValue(false),
-  isIOS: jest.fn().mockReturnValue(false)
+  isIOS: jest.fn().mockReturnValue(false),
+  isSafari: jest.fn().mockReturnValue(false)
 }))
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { isSafari } = require('../../src/utils/platform')
 
 HTMLAnchorElement.prototype.click = jest.fn()
 global.window.URL.createObjectURL = jest.fn()
@@ -314,8 +317,19 @@ describe('useConnect hook', () => {
     })
 
     const windowOpenSpy = jest.spyOn(window, 'open').mockImplementation(() => null)
-    // An app link opens from this page through a detached anchor, not in a new tab.
     const appLink = 'signet://?type=tzip10&data=test'
+
+    // Outside Safari an app link keeps the new tab: a same-tab navigation would fire
+    // `beforeunload` on the dApp page.
+    ;(getTzip10Link as jest.Mock).mockReturnValueOnce(appLink)
+    await act(async () => {
+      await result.current[13]()
+    })
+    expect(windowOpenSpy).toHaveBeenCalledWith(appLink, '_blank', 'noopener')
+    windowOpenSpy.mockClear()
+
+    // In Safari an app link opens from this page through a detached anchor, not in a new tab.
+    ;(isSafari as jest.Mock).mockReturnValue(true)
     ;(getTzip10Link as jest.Mock).mockReturnValueOnce(appLink)
     const fakeAnchor = document.createElement('a')
     const setAttributeSpy = jest.spyOn(fakeAnchor, 'setAttribute')
@@ -342,6 +356,7 @@ describe('useConnect hook', () => {
       await result.current[13]()
     })
     expect(windowOpenSpy).toHaveBeenCalledWith('https://example.com/tzip10', '_blank', 'noopener')
+    ;(isSafari as jest.Mock).mockReturnValue(false)
 
     const storedWallet = JSON.parse(localStorage.getItem(StorageKey.LAST_SELECTED_WALLET)!)
     expect(storedWallet).toEqual({
