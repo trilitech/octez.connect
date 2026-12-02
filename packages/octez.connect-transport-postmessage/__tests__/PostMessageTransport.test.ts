@@ -123,6 +123,34 @@ describe('PostMessageTransport lifecycle', () => {
   })
 })
 
+describe('PostMessageTransport connection context', () => {
+  it('names the peer whose key decrypted the message, not only the extension id', async () => {
+    const transport = new PostMessageTransport(
+      'test-wallet',
+      KEY_PAIR,
+      new MemoryStorage(),
+      StorageKey.TRANSPORT_POSTMESSAGE_PEERS_WALLET
+    )
+    const received: any[] = []
+    await transport.addListener(async (_message: unknown, context: any) => {
+      received.push(context)
+    })
+    const client: any = (transport as any).client
+    client.decryptMessage = jest.fn().mockResolvedValue('plain')
+
+    await transport.listen('peer-A-key')
+    await transport.listen('peer-B-key')
+    // both pages share the extension id; each listener is bound to its own peer's key
+    await client.activeListeners.get('peer-A-key')(
+      { encryptedPayload: 'x' },
+      { origin: 'extension', id: 'ext-1' }
+    )
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(received).toEqual([{ origin: 'extension', id: 'ext-1', peerPublicKey: 'peer-A-key' }])
+  })
+})
+
 describe('PostMessageTransport.isAvailable', () => {
   const pong = (init: MessageEventInit): void => {
     window.dispatchEvent(new MessageEvent('message', { data: { payload: 'pong' }, ...init }))

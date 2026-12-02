@@ -394,13 +394,41 @@ describe('WalletClient', () => {
         }
       )
 
-      it('keeps the previous behaviour on the extension transport (id is the extension id)', async () => {
-        await handle(
-          { id: 'm1', version: '3', senderId: otherPeer.senderId, type: 'disconnect' },
-          { origin: 'extension', id: 'chrome-extension-id' }
+      describe('extension (postMessage) transport', () => {
+        // `id` is the extension id, shared by every page; `peerPublicKey` is the paired peer's key.
+        const extCtx = (peerPublicKey?: string) => ({
+          origin: 'extension',
+          id: 'chrome-extension-id',
+          peerPublicKey
+        })
+
+        it.each(dialects)(
+          "%s: a disconnect on A's connection naming B does not remove B",
+          async (_name, build) => {
+            await handle(build(otherPeer.senderId), extCtx(pairedPeer.publicKey))
+
+            expect(removePeerSpy).not.toHaveBeenCalled()
+          }
         )
 
-        expect(removePeerSpy).toHaveBeenCalledWith(otherPeer)
+        it.each(dialects)(
+          "%s: a disconnect on A's connection naming A still works",
+          async (_name, build) => {
+            await handle(build(pairedPeer.senderId), extCtx(pairedPeer.publicKey))
+
+            expect(removePeerSpy).toHaveBeenCalledTimes(1)
+            expect(removePeerSpy).toHaveBeenCalledWith(pairedPeer)
+          }
+        )
+
+        it('ignores a disconnect whose connection carries no peer key', async () => {
+          await handle(
+            { id: 'm1', version: '3', senderId: pairedPeer.senderId, type: 'disconnect' },
+            extCtx(undefined)
+          )
+
+          expect(removePeerSpy).not.toHaveBeenCalled()
+        })
       })
     })
   })

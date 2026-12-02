@@ -676,6 +676,19 @@ export class WalletClient extends Client {
     }
   }
 
+  /** The public key of the peer a message arrived from; null where the origin carries none. */
+  private channelPeerKey(connectionContext: ConnectionContext): string | undefined | null {
+    switch (connectionContext.origin) {
+      case Origin.P2P:
+      case Origin.WALLETCONNECT:
+        return connectionContext.id
+      case Origin.EXTENSION:
+        return connectionContext.peerPublicKey
+      default:
+        return null
+    }
+  }
+
   /**
    * Removes the peer named by `senderId`, but only if the message arrived on that peer's own channel.
    *
@@ -687,20 +700,20 @@ export class WalletClient extends Client {
    * WalletConnect peer's senderId is its raw public key, not the hash.
    *
    * On the extension (postMessage) transport `connectionContext.id` is the browser extension id,
-   * not a peer key, so the binding cannot be expressed with it and the previous behaviour is kept.
+   * which every page paired with that extension shares, so it cannot identify the page. The
+   * transport instead sets `connectionContext.peerPublicKey` to the key of the listener whose
+   * shared key decrypted the message; the named peer must have that public key. A context without
+   * it (a transport that does not provide it) is not accepted.
    */
   private async disconnect(senderId: string, connectionContext?: ConnectionContext) {
     const transport = await this.transport
     const peers: ExtendedPeerInfo[] = await transport.getPeers()
     const peer: ExtendedPeerInfo | undefined = peers.find((peerEl) => peerEl.senderId === senderId)
 
-    if (
-      peer &&
-      connectionContext &&
-      (connectionContext.origin === Origin.P2P ||
-        connectionContext.origin === Origin.WALLETCONNECT) &&
-      peer.publicKey !== connectionContext.id
-    ) {
+    // null: an origin this binding does not cover (unchanged behaviour)
+    const channelKey = connectionContext ? this.channelPeerKey(connectionContext) : null
+
+    if (peer && channelKey !== null && peer.publicKey !== channelKey) {
       logger.warn(
         'disconnect',
         'ignoring a disconnect that names a peer other than the one it arrived from'

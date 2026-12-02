@@ -95,7 +95,11 @@ describe('PostMessageClient pairing and session checks', () => {
     await new Promise((resolve) => setTimeout(resolve, 0)) // the client does not await the callback
 
     expect(delivered).toHaveBeenCalledTimes(1)
-    expect(delivered.mock.calls[0][1]).toEqual({ origin: 'extension', id: 'extension-B' })
+    expect(delivered.mock.calls[0][1]).toEqual({
+      origin: 'extension',
+      id: 'extension-B',
+      peerPublicKey: 'b'.repeat(64)
+    })
   })
 
   it('still accepts the reply to a pairing request it sent, once', async () => {
