@@ -27,8 +27,8 @@ const memoryStorage = () => {
 type Origin = 'p2p' | 'walletconnect' | 'extension'
 type Dialect = '2' | '3' | '4'
 
-// The sender ID a dApp uses on each transport: the hash for P2P, the raw
-// public key for WalletConnect.
+// The sender ID a dApp uses on each transport: the hash for P2P and the
+// extension, the raw public key for WalletConnect.
 const senderOf = async (origin: Origin, key: string) =>
   origin === 'walletconnect' ? key : getSenderId(key)
 
@@ -115,8 +115,15 @@ describe('WalletClient: a request must come from the peer whose connection it ar
     await client.connect(callback)
   })
 
+  // On P2P and WalletConnect the connection id is the peer's key. On the extension it is the
+  // extension id, shared by every page paired with it, and the peer's key is `peerPublicKey`.
   const send = (msg: any, origin: Origin, key: string) =>
-    (client as any).handleResponse(msg, { origin, id: key })
+    (client as any).handleResponse(
+      msg,
+      origin === 'extension'
+        ? { origin, id: 'some-extension-id', peerPublicKey: key }
+        : { origin, id: key }
+    )
   const meta = {
     addAppMetadata: (m: any) => (client as any).appMetadataManager.addAppMetadata(m),
     getAppMetadata: (id: string) => (client as any).appMetadataManager.getAppMetadata(id)
@@ -158,7 +165,10 @@ describe('WalletClient: a request must come from the peer whose connection it ar
     ['p2p', '4'],
     ['walletconnect', '2'],
     ['walletconnect', '3'],
-    ['walletconnect', '4']
+    ['walletconnect', '4'],
+    ['extension', '2'],
+    ['extension', '3'],
+    ['extension', '4']
   ])('%s, version %s', (origin, dialect) => {
     it('a request on A\'s connection that names B does not reach the wallet', async () => {
       await pair(origin, KEY_A, 'A')
@@ -275,11 +285,29 @@ describe('WalletClient: a request must come from the peer whose connection it ar
     })
   })
 
-  it('extension (postMessage) requests keep their behaviour: no binding is checked', async () => {
+  it('an extension request without peerPublicKey cannot be compared and is accepted as before', async () => {
     const idB = await pair('extension', KEY_B, 'B')
 
-    await send(operation('3', idB), 'extension', 'some-extension-id')
+    await (client as any).handleResponse(operation('3', idB), {
+      origin: 'extension',
+      id: 'some-extension-id'
+    })
 
     expect(callback).toHaveBeenCalledTimes(1)
+  })
+
+  it('an extension request goes to the peer whose key decrypted it, not one found by extension id', async () => {
+    // Both peers match a lookup by the shared extension id (newest first: B); only A's key
+    // decrypted the message.
+    const peers = [
+      { publicKey: KEY_A, protocolVersion: 2, extensionId: 'some-extension-id' },
+      { publicKey: KEY_B, protocolVersion: 2, extensionId: 'some-extension-id' }
+    ]
+    expect(
+      await (client as any).findChannelPeer(
+        { origin: 'extension', id: 'some-extension-id', peerPublicKey: KEY_A },
+        { getPeers: async () => peers }
+      )
+    ).toBe(peers[0])
   })
 })

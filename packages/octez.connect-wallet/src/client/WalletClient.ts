@@ -7,7 +7,8 @@ import {
   getSenderId,
   Logger,
   NOTIFICATION_ORACLE_URL,
-  usesWrappedMessages
+  usesWrappedMessages,
+  Transport
 } from '@tezos-x/octez.connect-core'
 
 import {
@@ -670,13 +671,21 @@ export class WalletClient extends Client {
    */
   private async respondToMessage(
     response: BeaconMessage,
-    connectionContext: ConnectionContext
+    connectionContext: ConnectionContext,
+    options: { requireKnownPeer?: boolean } = {}
   ): Promise<void> {
     const transport = await this.transport
 
     let peer: PeerInfo | undefined
     if (connectionContext) {
-      peer = await this.findPeer(connectionContext.id, transport)
+      peer = await this.findChannelPeer(connectionContext, transport)
+    }
+
+    // Without a peer, `transport.send` broadcasts to every paired peer.
+    if (options.requireKnownPeer && !peer) {
+      logger.warn('respondToMessage', 'no known peer for this connection, nothing sent')
+
+      return
     }
 
     const protocolVersion = this.getPeerProtocolVersion(peer)
@@ -702,6 +711,20 @@ export class WalletClient extends Client {
   }
 
   /**
+   * The paired peer a message arrived from. Looked up by the channel's peer key where the origin
+   * carries one (on the extension transport, `peerPublicKey`: the key that decrypted the message,
+   * while `connectionContext.id` is the extension id that every page paired with it shares), and
+   * by the connection id otherwise.
+   */
+  private async findChannelPeer(
+    connectionContext: ConnectionContext,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    transport: Transport<any>
+  ): Promise<PeerInfo | undefined> {
+    return this.findPeer(this.channelPeerKey(connectionContext) ?? connectionContext.id, transport)
+  }
+
+  /**
    * Checks that the sender ID of an incoming request is the one of the peer whose connection the
    * request arrived on, before anything is stored or looked up under that sender ID.
    *
@@ -713,13 +736,11 @@ export class WalletClient extends Client {
    * no pending request, no app metadata stored, nothing for the wallet callback. It is answered
    * with an error by `refuseUnboundRequest`.
    *
-   * This check applies to the transports whose connection context carries the peer's own key (P2P
-   * and WalletConnect). On the extension (postMessage) transport `connectionContext.id` is the
-   * browser extension id, not the key of the dApp that sent the request, so the sender cannot be
-   * compared with it and the request is accepted as before. A transport that also puts the
-   * peer's key in the connection context (`ConnectionContext.peerPublicKey`, used for the
-   * extension disconnect binding) would make the same comparison possible there; it is not
-   * applied to requests here.
+   * On the extension (postMessage) transport `connectionContext.id` is the browser extension id,
+   * shared by every page paired with it. The transport puts the key of the listener whose shared
+   * key decrypted the message in `connectionContext.peerPublicKey`, and the senderId must be
+   * `getSenderId(peerPublicKey)`, as on P2P. An extension context without `peerPublicKey` (a
+   * transport that does not provide it) cannot be compared and is accepted as before.
    */
   private async isSenderBoundToConnection(
     senderId: string | undefined,
@@ -730,6 +751,8 @@ export class WalletClient extends Client {
       expected = await getSenderId(connectionContext.id)
     } else if (connectionContext?.origin === Origin.WALLETCONNECT) {
       expected = connectionContext.id
+    } else if (connectionContext?.origin === Origin.EXTENSION && connectionContext.peerPublicKey) {
+      expected = await getSenderId(connectionContext.peerPublicKey)
     } else {
       return true
     }
@@ -745,10 +768,10 @@ export class WalletClient extends Client {
    * Answers a request that failed `isSenderBoundToConnection` with a Beacon error, on the
    * connection it arrived on, and stores nothing.
    *
-   * The destination is the peer resolved from the connection (`connectionContext.id`, the key that
+   * The destination is the peer resolved from the connection (`findChannelPeer`: the key that
    * decrypted the message), never the `senderId` written in the message. If that peer cannot be
-   * resolved the reply is not sent: `transport.send` without a peer broadcasts to every paired
-   * peer. The error carries the request id and uses the request's dialect (flat v2 or wrapped
+   * resolved the reply is not sent (`respondToMessage` with `requireKnownPeer`): `transport.send`
+   * without a peer broadcasts to every paired peer. The error carries the request id and uses the request's dialect (flat v2 or wrapped
    * v3/v4), like the other refusals. PARAMETERS_INVALID_ERROR is used because the request is
    * malformed for this connection; NOT_GRANTED_ERROR would claim that a user declined it.
    */
@@ -762,14 +785,6 @@ export class WalletClient extends Client {
     )
 
     try {
-      const transport = await this.transport
-      const peer = await this.findPeer(connectionContext.id, transport)
-      if (!peer) {
-        logger.warn('handleResponse', 'no peer for this connection, no error reply sent')
-
-        return
-      }
-
       const errorResponse: BeaconResponseInputMessage = {
         id: request.id,
         type: BeaconMessageType.Error,
@@ -799,8 +814,7 @@ export class WalletClient extends Client {
         return
       }
 
-      const serialized = await new Serializer(this.getPeerProtocolVersion(peer)).serialize(response)
-      await transport.send(serialized, peer)
+      await this.respondToMessage(response, connectionContext, { requireKnownPeer: true })
     } catch (error) {
       logger.warn('handleResponse', 'could not send the error reply', error)
     }
