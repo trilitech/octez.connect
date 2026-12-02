@@ -16,6 +16,7 @@
 import { InMemorySigner } from '@tezos-x/octez.js-signer'
 import { TezosToolkit, OpKind } from '@tezos-x/octez.js'
 import { assertSignPayloadConsistent } from '@tezos-x/octez.connect-utils'
+import { parseOperationNumber } from './operationNumbers'
 import * as bip39 from 'bip39'
 import type {
   WalletProviderWithSetup,
@@ -118,23 +119,18 @@ export class TaquitoProvider implements WalletProviderWithSetup {
   }
 
   private mapOperationToTaquito(op: TezosOperation): any {
-    const toNumber = (value: string | undefined): number | undefined => {
-      if (value === undefined || value === null || value === '') return undefined
-      const parsed = Number(value)
-      return Number.isFinite(parsed) ? parsed : undefined
-    }
 
     switch (op.kind) {
       case 'transaction':
         return {
           kind: OpKind.TRANSACTION,
           to: op.destination,
-          amount: toNumber(op.amount) ?? 0,
+          amount: parseOperationNumber('amount', op.amount) ?? 0,
           mutez: true,
           source: op.source || this.address,
-          fee: toNumber(op.fee),
-          gasLimit: toNumber(op.gas_limit),
-          storageLimit: toNumber(op.storage_limit),
+          fee: parseOperationNumber('fee', op.fee),
+          gasLimit: parseOperationNumber('gas_limit', op.gas_limit),
+          storageLimit: parseOperationNumber('storage_limit', op.storage_limit),
           parameter: op.parameters
         }
 
@@ -143,9 +139,9 @@ export class TaquitoProvider implements WalletProviderWithSetup {
           kind: OpKind.DELEGATION,
           source: op.source || this.address,
           delegate: op.delegate,
-          fee: toNumber(op.fee),
-          gasLimit: toNumber(op.gas_limit),
-          storageLimit: toNumber(op.storage_limit)
+          fee: parseOperationNumber('fee', op.fee),
+          gasLimit: parseOperationNumber('gas_limit', op.gas_limit),
+          storageLimit: parseOperationNumber('storage_limit', op.storage_limit)
         }
 
       case 'reveal':
@@ -153,21 +149,21 @@ export class TaquitoProvider implements WalletProviderWithSetup {
           kind: OpKind.REVEAL,
           source: op.source || this.address,
           publicKey: op.public_key || this.publicKey,
-          fee: toNumber(op.fee),
-          gasLimit: toNumber(op.gas_limit),
-          storageLimit: toNumber(op.storage_limit)
+          fee: parseOperationNumber('fee', op.fee),
+          gasLimit: parseOperationNumber('gas_limit', op.gas_limit),
+          storageLimit: parseOperationNumber('storage_limit', op.storage_limit)
         }
 
       case 'origination':
         return {
           kind: OpKind.ORIGINATION,
           source: op.source || this.address,
-          balance: toNumber(op.balance) ?? 0,
+          balance: parseOperationNumber('balance', op.balance) ?? 0,
           code: op.script?.code,
           init: op.script?.storage,
-          fee: toNumber(op.fee),
-          gasLimit: toNumber(op.gas_limit),
-          storageLimit: toNumber(op.storage_limit)
+          fee: parseOperationNumber('fee', op.fee),
+          gasLimit: parseOperationNumber('gas_limit', op.gas_limit),
+          storageLimit: parseOperationNumber('storage_limit', op.storage_limit)
         }
 
       default:

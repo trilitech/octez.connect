@@ -335,3 +335,34 @@ describe('example wallet: operation request details', () => {
     expect((window as any).__pwned).toBeUndefined()
   })
 })
+
+describe('example wallet: operation number fields', () => {
+  /* eslint-disable-next-line @typescript-eslint/no-var-requires */
+  const { parseOperationNumber } = require('../../../../examples/chrome-extension/src/wallet/operationNumbers')
+
+  it('reads a decimal string of digits', () => {
+    expect(parseOperationNumber('fee', '1420')).toBe(1420)
+    expect(parseOperationNumber('amount', '0')).toBe(0)
+  })
+
+  it('leaves a missing field unset', () => {
+    expect(parseOperationNumber('fee', undefined)).toBeUndefined()
+    expect(parseOperationNumber('fee', null)).toBeUndefined()
+    expect(parseOperationNumber('fee', '')).toBeUndefined()
+  })
+
+  it.each(['1e9', '0x10', ' 5', '5 ', '1.5', '-1', '+1', 'Infinity', 'abc'])(
+    'refuses %p, which the approval modal does not show as mutez',
+    (value) => {
+      expect(() => parseOperationNumber('fee', value)).toThrow('Invalid fee')
+    }
+  )
+
+  it('refuses a number that is not a string', () => {
+    expect(() => parseOperationNumber('amount', 1000 as unknown)).toThrow('Invalid amount')
+  })
+
+  it('refuses a value too large to be exact', () => {
+    expect(() => parseOperationNumber('amount', '9007199254740993')).toThrow('too large')
+  })
+})
