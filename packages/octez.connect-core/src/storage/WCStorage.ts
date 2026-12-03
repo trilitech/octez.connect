@@ -54,10 +54,13 @@ export class WCStorage {
     return false
   }
 
+  /**
+   * @deprecated No-op. This used to copy WalletConnect state into a local database for the
+   * built-in bug report form, which was removed because its backend (papers.tech) has been shut
+   * down. It will be removed in a future major release.
+   */
   backup() {
-    this.indexedDB
-      .fillStore('beacon', 'bug_report', [StorageKey.WC_2_CORE_KEYCHAIN])
-      .catch((error) => console.error(error.message))
+    // intentionally empty
   }
 
   async resetState() {

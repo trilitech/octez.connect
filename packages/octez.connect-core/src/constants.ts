@@ -5,9 +5,18 @@ export const PROTOCOL_VERSION_V2 = 2
 export const LATEST_PROTOCOL_VERSION = PROTOCOL_VERSION_V2
 export const DEFAULT_PROTOCOL_VERSION = PROTOCOL_VERSION_V1
 
+/**
+ * @deprecated Going away; the papers.tech servers are shut down. The SDK no longer uses this
+ * value: wallets must pass their own notification oracle URL to
+ * `WalletClient.getRegisterPushChallenge` / `WalletClient.registerPush`.
+ */
 export const NOTIFICATION_ORACLE_URL: string =
   'https://beacon-notification-oracle.dev.gke.papers.tech'
 
+/**
+ * @deprecated Going away; the papers.tech servers are shut down. The SDK no longer sends
+ * metrics or bug reports to this backend.
+ */
 export const BACKEND_URL: string = 'https://beacon-backend.prod.gke.papers.tech'
 
 /**

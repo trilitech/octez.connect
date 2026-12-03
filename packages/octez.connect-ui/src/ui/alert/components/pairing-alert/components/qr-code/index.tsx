@@ -9,7 +9,6 @@ const QRCode: React.FC<QRCodeProps> = ({
   isMobile,
   qrCode,
   defaultPairing,
-  handleUpdateState,
   handleIsLoading
 }) => {
   const isConnected =
@@ -48,10 +47,7 @@ const QRCode: React.FC<QRCodeProps> = ({
           isDeprecated={wallet?.deprecated || false}
         />
       ) : (
-        <WCInitError
-          title={`Connect with ${wallet?.name} Mobile`}
-          handleUpdateState={handleUpdateState}
-        />
+        <WCInitError title={`Connect with ${wallet?.name} Mobile`} />
       )}
     </>
   )

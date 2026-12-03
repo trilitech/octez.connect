@@ -1,6 +1,6 @@
+import { useEffect } from 'react'
 import Alert from '../../../../components/alert'
 import useConnect from '../../hooks/useConnect'
-import BugReportForm from '../../../../components/bug-report-form'
 import Info from '../../../../components/info'
 import PairOther from '../../../../components/pair-other'
 import TopWallets from '../../../../components/top-wallets'
@@ -9,7 +9,6 @@ import { isMobileOS } from '../../../../utils/platform'
 import useWallets from '../../hooks/useWallets'
 import { AlertState, ConfigurableAlertProps } from '../../../common'
 import useIsMobile from '../../hooks/useIsMobile'
-import { useEffect, useState } from 'react'
 import WCInitError from './components/wc-init-error'
 import QRCode from './components/qr-code'
 import MobilePairing from './components/mobile-pairing'
@@ -56,24 +55,6 @@ const PairingAlert: React.FC<ConfigurableAlertProps> = (props) => {
   const isOnline = navigator.onLine
   const walletList = Array.from(wallets.values())
 
-  const [isPairingExpired, setIsPairingExpired] = useState(false)
-
-  useEffect(() => {
-    if (!props.openBugReport || state === AlertState.BUG_REPORT) {
-      return
-    }
-
-    handleUpdateState(AlertState.BUG_REPORT)
-  }, [props.openBugReport])
-
-  useEffect(() => {
-    if (props.open || state !== AlertState.BUG_REPORT) {
-      return
-    }
-
-    setIsPairingExpired(true)
-  }, [state, props.open])
-
   useEffect(() => {
     if (wallets.size !== 1) {
       return
@@ -89,7 +70,6 @@ const PairingAlert: React.FC<ConfigurableAlertProps> = (props) => {
       isMobile={isMobile}
       qrCode={qrCode}
       defaultPairing={p2pPayload}
-      handleUpdateState={handleUpdateState}
       handleIsLoading={handleIsLoading}
     />
   )
@@ -118,7 +98,7 @@ const PairingAlert: React.FC<ConfigurableAlertProps> = (props) => {
   return (
     <Alert
       {...props}
-      closeOnBackdropClick={state !== AlertState.BUG_REPORT}
+      closeOnBackdropClick={true}
       loading={isLoading}
       onCloseClick={props.onClose}
       open={props.open}
@@ -142,15 +122,7 @@ const PairingAlert: React.FC<ConfigurableAlertProps> = (props) => {
           : [AlertState.INSTALL, AlertState.QR].includes(state) ||
               (state === AlertState.WALLETS && isMobile)
             ? () => handleUpdateState(AlertState.TOP_WALLETS)
-            : state === 'bug-report'
-              ? () => {
-                  if (isPairingExpired) {
-                    props.onClose()
-                    return undefined
-                  }
-                  return handleUpdateState(AlertState.TOP_WALLETS)
-                }
-              : undefined
+            : undefined
       }
     >
       <div>
@@ -289,10 +261,7 @@ const PairingAlert: React.FC<ConfigurableAlertProps> = (props) => {
               wallet?.name.toLowerCase().includes('acurast') ? (
                 <MobileInfoCard />
               ) : (
-                <WCInitError
-                  title={`Connect with ${wallet?.name} Mobile`}
-                  handleUpdateState={handleUpdateState}
-                />
+                <WCInitError title={`Connect with ${wallet?.name} Mobile`} />
               ))}
           </div>
         )}
@@ -339,23 +308,7 @@ const PairingAlert: React.FC<ConfigurableAlertProps> = (props) => {
             />
           </div>
         )}
-        {state === AlertState.BUG_REPORT && (
-          <div
-            style={{
-              opacity: 1,
-              height: 'unset',
-              overflow: 'unset',
-              transform: 'scale(1)',
-              transition: 'all ease 0.3s',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '0.9em'
-            }}
-          >
-            <BugReportForm onSubmit={props.onClose} />
-          </div>
-        )}
-        {![AlertState.QR, AlertState.WALLETS, AlertState.BUG_REPORT, AlertState.INSTALL].includes(
+        {![AlertState.QR, AlertState.WALLETS, AlertState.INSTALL].includes(
           state
         ) && (
           <div
@@ -371,7 +324,6 @@ const PairingAlert: React.FC<ConfigurableAlertProps> = (props) => {
               wallets={isMobile ? walletList.slice(0, 3) : walletList.slice(0, 4)}
               isMobile={isMobile}
               onClickWallet={(id) => handleClickWallet(id, props)}
-              onClickLearnMore={() => handleUpdateState(AlertState.BUG_REPORT)}
               disabled={isLoading}
               otherWallets={
                 isMobile && walletList.length >= 6
