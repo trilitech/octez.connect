@@ -128,6 +128,8 @@ import {
   PartialTezosRegisterGlobalConstantOperation,
   PartialTezosTransferTicketOperation,
   PartialTezosUpdateConsensusKeyOperation,
+  PartialTezosInitAccountOperation,
+  PartialTezosSetRescueKeyOperation,
   PartialTezosSetDepositsLimitOperation
 } from './types/tezos/PartialTezosOperation'
 import { ExtendedPeerInfo, PeerInfo, PeerInfoType } from './types/PeerInfo'
@@ -179,6 +181,8 @@ import { TezosSmartRollupRefuteOperation } from './types/tezos/operations/SmartR
 import { TezosSmartRollupTimeoutOperation } from './types/tezos/operations/SmartRollupTimeout'
 import { TezosTransferTicketOperation } from './types/tezos/operations/TransferTicket'
 import { TezosUpdateConsensusKeyOperation } from './types/tezos/operations/UpdateConsensusKey'
+import { TezosInitAccountOperation } from './types/tezos/operations/InitAccount'
+import { TezosSetRescueKeyOperation } from './types/tezos/operations/SetRescueKey'
 import { TezosVdfRevelationOperation } from './types/tezos/operations/VdfRevelation'
 import { TezosDoublePreAttestationEvidenceOperation } from './types/tezos/operations/DoublePreAttestationEvidence'
 import { TezosSmartRollupCementOperation } from './types/tezos/operations/SmartRollupCement'
@@ -235,6 +239,8 @@ export {
   PartialTezosTransferTicketOperation,
   PartialTezosIncreasePaidStorageOperation,
   PartialTezosUpdateConsensusKeyOperation,
+  PartialTezosInitAccountOperation,
+  PartialTezosSetRescueKeyOperation,
   PartialTezosSetDepositsLimitOperation,
   TezosAttestationOperation,
   TezosPreAttestationOperation,
@@ -250,6 +256,8 @@ export {
   TezosTransferTicketOperation,
   TezosIncreasePaidStorageOperation,
   TezosUpdateConsensusKeyOperation,
+  TezosInitAccountOperation,
+  TezosSetRescueKeyOperation,
   TezosDrainDelegateOperation,
   TezosVdfRevelationOperation,
   TezosSmartRollupOriginateOperation,

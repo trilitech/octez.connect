@@ -33,6 +33,8 @@ import { TezosSeedNonceRevelationOperation } from './operations/SeedNonceRevelat
 import { TezosTransactionOperation } from './operations/Transaction'
 import { TezosPreEndorsementOperation } from './operations/PreEndorsement'
 import { TezosDalPublishCommitmentOperation } from './operations/DalPublishCommitment'
+import { TezosInitAccountOperation } from './operations/InitAccount'
+import { TezosSetRescueKeyOperation } from './operations/SetRescueKey'
 
 /**
  * @publicapi
@@ -180,7 +182,26 @@ export type PartialTezosDalPublishCommitmentOperation = Optional<
  * @publicapi
  * @category Tezos
  */
+/**
+ * @internalapi
+ * @category Tezos
+ */
+export type PartialTezosInitAccountOperation = Optional<
+  TezosInitAccountOperation,
+  omittedProperties
+>
+/**
+ * @internalapi
+ * @category Tezos
+ */
+export type PartialTezosSetRescueKeyOperation = Optional<
+  TezosSetRescueKeyOperation,
+  omittedProperties
+>
+
 export type PartialTezosOperation =
+  | PartialTezosInitAccountOperation
+  | PartialTezosSetRescueKeyOperation
   | TezosActivateAccountOperation
   | TezosBallotOperation
   | PartialTezosDelegationOperation

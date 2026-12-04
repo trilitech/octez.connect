@@ -45,5 +45,9 @@ export enum TezosOperationType {
   UPDATE_COMPANION_KEY = 'update_companion_key',
   VDF_REVELATION = 'vdf_revelation',
   DOUBLE_CONSENSUS_OPERATION_EVIDENCE = 'double_consensus_operation_evidence',
-  DAL_ENTRAPMENT_EVIDENCE = 'dal_entrapment_evidence'
+  DAL_ENTRAPMENT_EVIDENCE = 'dal_entrapment_evidence',
+  /** Creates a tzx (stateful) account. Protocol Alpha onwards. */
+  INIT_ACCOUNT = 'init_account',
+  /** Sets the rescue key of a stateful account. Protocol Alpha onwards. */
+  SET_RESCUE_KEY = 'set_rescue_key'
 }
