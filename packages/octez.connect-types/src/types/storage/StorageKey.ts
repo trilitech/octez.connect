@@ -12,6 +12,10 @@ export enum StorageKey {
   ACTIVE_ACCOUNT = 'beacon:active-account',
   PUSH_TOKENS = 'beacon:push-tokens',
   BEACON_SDK_SECRET_SEED = 'beacon:sdk-secret-seed',
+  /**
+   * @deprecated Not read or written by the SDK; it belonged to the bug report flow, whose
+   * papers.tech backend has been shut down. It will be removed in a future major release.
+   */
   BEACON_LAST_ERROR = 'beacon:beacon-last-error',
   APP_METADATA_LIST = 'beacon:app-metadata-list',
   PERMISSION_LIST = 'beacon:permissions',
@@ -21,7 +25,15 @@ export enum StorageKey {
   MATRIX_PEER_ROOM_IDS = 'beacon:matrix-peer-rooms',
   MATRIX_SELECTED_NODE = 'beacon:matrix-selected-node',
   MULTI_NODE_SETUP_DONE = 'beacon:multi-node-setup',
+  /**
+   * @deprecated No longer read or written by the SDK (was only used for the removed usage metrics;
+   * the papers.tech backend has been shut down). It will be removed in a future major release.
+   */
   USER_ID = 'beacon:user-id',
+  /**
+   * @deprecated No longer read or written by the SDK (was only used for the removed usage metrics;
+   * the papers.tech backend has been shut down). It will be removed in a future major release.
+   */
   ENABLE_METRICS = 'beacon:enable_metrics',
   WC_INIT_ERROR = 'beacon:wc-init-error',
   WC_2_CORE_PAIRING = 'wc@2:core:0.3:pairing',

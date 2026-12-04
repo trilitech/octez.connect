@@ -165,6 +165,18 @@ describe('WalletClient', () => {
 
       expect(payloadToSign).toBe('05' + '01' + '00000008' + 'c3a9c3a9')
     })
+
+    it.each([undefined, '', '   '])(
+      'throws a clear error and makes no request when oracleUrl is %p',
+      async (missing) => {
+        await expect(
+          client.getRegisterPushChallenge(backendUrl, accountKey, missing as any)
+        ).rejects.toThrow(
+          'WalletClient.getRegisterPushChallenge: an oracleUrl is required. The default papers.tech notification oracle has been shut down, so pass the URL of your own notification oracle.'
+        )
+        expect(fetchMock).not.toHaveBeenCalled()
+      }
+    )
   })
 
   describe('registerPush()', () => {
@@ -193,6 +205,38 @@ describe('WalletClient', () => {
       )
 
       expect(storage.get).toHaveBeenCalledWith(StorageKey.PUSH_TOKENS)
+      expect(result).toBe(existing)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('throws a clear error and makes no request when no oracleUrl is passed', async () => {
+      storage.get.mockResolvedValue([])
+
+      await expect(
+        client.registerPush(challenge, signature, backendUrl, accountKey, protocol, deviceId)
+      ).rejects.toThrow(/WalletClient\.registerPush: an oracleUrl is required/)
+      expect(fetchMock).not.toHaveBeenCalled()
+      expect(storage.set).not.toHaveBeenCalledWith(StorageKey.PUSH_TOKENS, expect.anything())
+    })
+
+    it('still returns a stored token without an oracleUrl (no network call needed)', async () => {
+      const existing = {
+        publicKey: accountKey,
+        backendUrl,
+        accessToken: 'a1',
+        managementToken: 'm1'
+      }
+      storage.get.mockResolvedValue([existing])
+
+      const result = await client.registerPush(
+        challenge,
+        signature,
+        backendUrl,
+        accountKey,
+        protocol,
+        deviceId
+      )
+
       expect(result).toBe(existing)
       expect(fetchMock).not.toHaveBeenCalled()
     })

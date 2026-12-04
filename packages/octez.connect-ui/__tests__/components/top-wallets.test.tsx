@@ -50,7 +50,6 @@ describe('TopWallets Component', () => {
 
   // Dummy callbacks
   const onClickWallet = jest.fn()
-  const onClickLearnMore = jest.fn()
   const dummyOtherWallets = {
     images: ['other1.png', 'other2.png', 'other3.png'],
     onClick: jest.fn()
@@ -60,40 +59,14 @@ describe('TopWallets Component', () => {
   beforeEach(() => {
     localStorage.clear()
     onClickWallet.mockClear()
-    onClickLearnMore.mockClear()
     dummyOtherWallets.onClick.mockClear()
   })
 
-  test('renders header and bug report text when metrics are enabled', () => {
+  test('renders the header with no bug report link, even with a stale metrics preference', () => {
     localStorage.setItem(StorageKey.ENABLE_METRICS, 'true')
-    render(
-      <TopWallets
-        wallets={dummyWallets}
-        onClickWallet={onClickWallet}
-        onClickLearnMore={onClickLearnMore}
-        isMobile={false}
-      />
-    )
-    // Check header
+    render(<TopWallets wallets={dummyWallets} onClickWallet={onClickWallet} isMobile={false} />)
     expect(screen.getByRole('heading', { name: /Connect Wallet/i })).toBeInTheDocument()
-    // Bug report text appears when ENABLE_METRICS is 'true'
-    expect(screen.getByText(/Do you wish to report a bug\?/i)).toBeInTheDocument()
-    expect(screen.getByText(/Click here/i)).toBeInTheDocument()
-  })
-
-  test('renders header and learn more text when metrics are disabled', () => {
-    localStorage.setItem(StorageKey.ENABLE_METRICS, 'false')
-    render(
-      <TopWallets
-        wallets={dummyWallets}
-        onClickWallet={onClickWallet}
-        onClickLearnMore={onClickLearnMore}
-        isMobile={false}
-      />
-    )
-    expect(screen.getByRole('heading', { name: /Connect Wallet/i })).toBeInTheDocument()
-    // Normal text when ENABLE_METRICS is not 'true'
-    expect(screen.getByText(/Do you wish to report a bug\?/i)).toBeInTheDocument()
+    expect(screen.queryByText(/report a bug|Click here/i)).not.toBeInTheDocument()
   })
 
   test('renders a list of wallets and calls onClickWallet when a wallet is clicked', () => {
@@ -102,7 +75,6 @@ describe('TopWallets Component', () => {
       <TopWallets
         wallets={dummyWallets}
         onClickWallet={onClickWallet}
-        onClickLearnMore={onClickLearnMore}
         isMobile={false}
       />
     )
@@ -120,7 +92,6 @@ describe('TopWallets Component', () => {
       <TopWallets
         wallets={dummyWallets}
         onClickWallet={onClickWallet}
-        onClickLearnMore={onClickLearnMore}
         otherWallets={dummyOtherWallets}
         isMobile={false}
       />

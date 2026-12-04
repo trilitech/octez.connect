@@ -7,7 +7,6 @@ export enum AlertState {
   TOP_WALLETS = 'top-wallets',
   WALLETS = 'wallets',
   INSTALL = 'install',
-  BUG_REPORT = 'bug-report',
   QR = 'qr',
 }
 
@@ -30,6 +29,10 @@ export interface AlertConfig {
   featuredWallets?: string[]
   termsAndConditionsUrl?: string
   privacyPolicyUrl?: string
+  /**
+   * @deprecated Ignored. The built-in bug report form was removed because its backend
+   * (papers.tech) has been shut down.
+   */
   openBugReport?: boolean
   substratePairing?: boolean
 }
@@ -83,13 +86,11 @@ export interface QRCodeProps {
   isMobile: boolean
   qrCode?: string
   defaultPairing: Promise<string>
-  handleUpdateState: (state: AlertState) => void
   handleIsLoading: (isLoading: boolean) => void
 }
 
 export interface WCInitErrorProps {
   title: string
-  handleUpdateState: (state: AlertState) => void
 }
 
 export interface InfoProps {
@@ -115,7 +116,6 @@ export interface InfoProps {
 export interface TopWalletsProps {
   wallets: MergedWallet[]
   onClickWallet: (id: string) => void
-  onClickLearnMore: () => void
   otherWallets?: { images: string[]; onClick: () => void }
   disabled?: boolean
   isMobile: boolean

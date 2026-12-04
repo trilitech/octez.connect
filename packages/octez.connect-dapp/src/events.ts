@@ -1,7 +1,6 @@
 import {
   closeAlert,
   openAlert,
-  openBugReport,
   AlertButton,
   AlertConfig,
   closeToast,
@@ -101,6 +100,10 @@ export enum BeaconEvent {
   PAIR_ABORTED = 'PAIR_ABORTED',
   CHANNEL_CLOSED = 'CHANNEL_CLOSED',
   GENERIC_ERROR = 'GENERIC_ERROR',
+  /**
+   * @deprecated The built-in bug report form was removed because its backend (papers.tech) has
+   * been shut down. The SDK never emits this event and its default handler does nothing.
+   */
   OPEN_BUG_REPORT = 'OPEN_BUG_REPORT',
   RELAYER_ERROR = 'RELAYER_ERROR',
 
@@ -273,14 +276,6 @@ const showSentToast = async (data: RequestSentInfo): Promise<void> => {
       }
     }
   })
-  actions.push({
-    text: 'Do you wish to report a bug?',
-    actionText: 'Open',
-    actionCallback: async (): Promise<void> => {
-      closeToast()
-      openBugReport()
-    }
-  })
 
   openToast({
     body: `Request sent to\u00A0 {{wallet}}`,
@@ -362,15 +357,8 @@ const showInvalidAccountDeactivated = async (): Promise<void> => {
 const showGenericErrorAlert = async (data: { message: string; errorContext?: ErrorContext }): Promise<void> => {
   openAlert({
     title: `${data.message}`,
-    body: 'Please try again. If this problem persists please send us a bug report.',
-    errorContext: data.errorContext,
-    buttons: [
-      {
-        label: 'Send Report',
-        type: 'primary',
-        onClick: () => openBugReport()
-      }
-    ] as any
+    body: 'Please try again.',
+    errorContext: data.errorContext
   })
 }
 
@@ -487,10 +475,6 @@ const showRateLimitReached = async (): Promise<void> => {
  */
 const showExtensionConnectedAlert = () => {
   closeAlert()
-}
-
-const showBugReportForm = async () => {
-  await openBugReport()
 }
 
 const showRelayerErrorAlert = async (errorContext: ErrorContext): Promise<void> => {
@@ -864,7 +848,7 @@ export const defaultEventCallbacks: {
   [BeaconEvent.PAIR_INIT]: showPairAlert,
   [BeaconEvent.PAIR_SUCCESS]: showExtensionConnectedAlert,
   [BeaconEvent.PAIR_ABORTED]: emptyHandler(),
-  [BeaconEvent.OPEN_BUG_REPORT]: showBugReportForm,
+  [BeaconEvent.OPEN_BUG_REPORT]: emptyHandler(),
   [BeaconEvent.RELAYER_ERROR]: showRelayerErrorAlert,
   [BeaconEvent.CHANNEL_CLOSED]: showChannelClosedAlert,
   [BeaconEvent.INTERNAL_ERROR]: showInternalErrorAlert,
@@ -931,7 +915,7 @@ export class BeaconEventHandler {
     [BeaconEvent.PAIR_INIT]: [defaultEventCallbacks.PAIR_INIT],
     [BeaconEvent.PAIR_SUCCESS]: [defaultEventCallbacks.PAIR_SUCCESS],
     [BeaconEvent.PAIR_ABORTED]: [defaultEventCallbacks.PAIR_ABORTED],
-    [BeaconEvent.OPEN_BUG_REPORT]: [showBugReportForm],
+    [BeaconEvent.OPEN_BUG_REPORT]: [defaultEventCallbacks.OPEN_BUG_REPORT],
     [BeaconEvent.CHANNEL_CLOSED]: [defaultEventCallbacks.CHANNEL_CLOSED],
     [BeaconEvent.INTERNAL_ERROR]: [defaultEventCallbacks.INTERNAL_ERROR],
     [BeaconEvent.RELAYER_ERROR]: [defaultEventCallbacks.RELAYER_ERROR],
