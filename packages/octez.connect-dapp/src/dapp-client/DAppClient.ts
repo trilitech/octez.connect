@@ -124,6 +124,8 @@ import {
   CONTRACT_PREFIX,
   prefixPublicKey,
   isValidAddress,
+  isTzxAddress,
+  isKeyOfKeyring,
   getKeypairFromSeed,
   assertSignPayloadConsistent,
   SignPayloadConsistencyError
@@ -2254,7 +2256,8 @@ export class DAppClient extends Client {
       type: BeaconMessageType.OperationRequest,
       network: resolvedNetwork,
       operationDetails: input.operationDetails,
-      sourceAddress: activeAccount.address || ''
+      sourceAddress: activeAccount.address || '',
+      ...(input.keyName === undefined ? {} : { keyName: input.keyName })
     }
 
     this.analytics.track('event', 'DAppClient', 'Operation requested')
@@ -3655,10 +3658,23 @@ export class DAppClient extends Client {
       connectionInfo.origin !== Origin.WALLETCONNECT &&
       publicKey &&
       message.address &&
-      message.walletType !== 'abstracted_account'
+      message.walletType !== 'abstracted_account' &&
+      // The key of a tzx (stateful) account never hashes to its address, which is the hash of its
+      // keyring: its wallet sends the key of the keyring which signs.
+      !isTzxAddress(message.address)
     ) {
       const derived = await getAddressFromPublicKey(publicKey).catch(() => undefined)
-      if (derived && derived !== message.address) {
+      // A stateful account (protocol Alpha onwards) whose keys were rotated signs with a key of
+      // its keyring which does not hash to its address: accept it if the node of the dapp (never a
+      // node chosen by the wallet) says that the key is in the keyring of the account.
+      if (
+        derived &&
+        derived !== message.address &&
+        !(
+          this.network.rpcUrl &&
+          (await isKeyOfKeyring(this.network.rpcUrl, message.address, publicKey))
+        )
+      ) {
         throw new Error(`Address "${message.address}" does not match its public key`)
       }
     }

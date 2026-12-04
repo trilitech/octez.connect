@@ -297,7 +297,29 @@ export const signMessage = async (
   return signature
 }
 
+/**
+ * Whether an address is that of a tzx account, a stateful account of protocol Alpha onwards whose
+ * address is the hash of its keyring (not of a public key): Base58Check with the prefix
+ * [6, 162, 39] and 20 bytes.
+ */
+export const isTzxAddress = (address: string): boolean => {
+  if (!address.startsWith('tzx')) {
+    return false
+  }
+
+  try {
+    const decoded = bs58check.decode(address)
+
+    return decoded.length === 23 && decoded[0] === 6 && decoded[1] === 162 && decoded[2] === 39
+  } catch {
+    return false
+  }
+}
+
 export const isValidAddress = (address: string): boolean => {
+  if (address.startsWith('tzx')) {
+    return isTzxAddress(address)
+  }
   const prefixes = ['tz1', 'tz2', 'tz3', 'tz4', 'tz5', 'KT1', 'txr1', 'sr1']
 
   if (!prefixes.some((p) => address.toLowerCase().startsWith(p.toLowerCase()))) {
@@ -311,6 +333,50 @@ export const isValidAddress = (address: string): boolean => {
   }
 
   return true
+}
+
+/**
+ * Whether `publicKey` is a key of the keyring of the stateful account `address` (protocol Alpha
+ * onwards), as the node at `rpcUrl` answers (RPC `GET .../context/contracts/<address>/authenticator_keys`).
+ * A stateful account upgraded from a user account keeps its address when its keys are rotated:
+ * its wallet then signs with a key which does not hash to the address. Fails closed: false if the
+ * account is not stateful, if the key is not in its keyring, or if the node does not answer (in
+ * `timeoutMs`).
+ */
+export const isKeyOfKeyring = async (
+  rpcUrl: string,
+  address: string,
+  publicKey: string,
+  { timeoutMs = 5000, fetchFn = fetch }: { timeoutMs?: number; fetchFn?: typeof fetch } = {}
+): Promise<boolean> => {
+  if (!isValidAddress(address)) {
+    return false
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+
+  try {
+    const url = `${rpcUrl.replace(/\/+$/, '')}/chains/main/blocks/head/context/contracts/${address}/authenticator_keys`
+    const response = await fetchFn(url, { signal: controller.signal })
+    if (!response.ok) {
+      return false
+    }
+    const keys: unknown = await response.json()
+
+    return (
+      Array.isArray(keys) &&
+      keys.some(
+        (key) =>
+          typeof key === 'object' &&
+          key !== null &&
+          (key as { public_key?: unknown }).public_key === publicKey
+      )
+    )
+  } catch {
+    return false
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 export function encodePoeChallengePayload(payload: string) {

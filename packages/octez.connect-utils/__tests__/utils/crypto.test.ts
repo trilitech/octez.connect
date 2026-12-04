@@ -1,6 +1,8 @@
 import {
   getAddressFromPublicKey,
   isValidAddress,
+  isTzxAddress,
+  isKeyOfKeyring,
   prefixPublicKey,
   isPublicKeySC,
   toHex,
@@ -345,4 +347,60 @@ describe('encodePoeChallengePayload', () => {
     expect(typeof encoded).toBe('string')
   })
 
+
+  describe('tzx (stateful) accounts', () => {
+    // From octez-client of protocol Alpha (compute tzx address from keys).
+    const tzx = 'tzx44o7wTD1hXAGLLjCzrNb3NJoYTP58Nomh'
+
+    it('accepts a tzx address', () => {
+      expect(isTzxAddress(tzx)).toBe(true)
+      expect(isValidAddress(tzx)).toBe(true)
+    })
+
+    it('rejects a tzx address with a wrong checksum, and other addresses as tzx', () => {
+      const corrupted = tzx.slice(0, -1) + (tzx.endsWith('x') ? 'y' : 'x')
+      expect(isTzxAddress(corrupted)).toBe(false)
+      expect(isValidAddress(corrupted)).toBe(false)
+      expect(isTzxAddress('tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx')).toBe(false)
+    })
+  })
+
+  describe('isKeyOfKeyring', () => {
+    const address = 'tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx'
+    const key = 'edpkvBSVQHcgGCkFSH1W8KL1VKkj8byT8haCA1ciPZAKwcLHtuQxwY'
+    const answer = (body: unknown, ok = true) =>
+      jest.fn(async () => ({ ok, json: async () => body })) as unknown as typeof fetch
+
+    it('asks the keyring of the account to the node, and finds the key', async () => {
+      const fetchFn = answer([{ name: 'default', public_key: key }])
+      expect(await isKeyOfKeyring('http://node/', address, key, { fetchFn })).toBe(true)
+      expect((fetchFn as jest.Mock).mock.calls[0][0]).toBe(
+        `http://node/chains/main/blocks/head/context/contracts/${address}/authenticator_keys`
+      )
+    })
+
+    it('fails closed: key absent, account not stateful, HTTP error, node unreachable', async () => {
+      const other = 'edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav'
+      expect(
+        await isKeyOfKeyring('http://node', address, key, {
+          fetchFn: answer([{ name: 'default', public_key: other }])
+        })
+      ).toBe(false)
+      expect(await isKeyOfKeyring('http://node', address, key, { fetchFn: answer(null) })).toBe(false)
+      expect(
+        await isKeyOfKeyring('http://node', address, key, { fetchFn: answer([], false) })
+      ).toBe(false)
+      const unreachable = jest.fn(async () => {
+        throw new TypeError('fetch failed')
+      }) as unknown as typeof fetch
+      expect(await isKeyOfKeyring('http://node', address, key, { fetchFn: unreachable })).toBe(false)
+      const hanging = jest.fn(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      ) as unknown as typeof fetch
+      expect(
+        await isKeyOfKeyring('http://node', address, key, { fetchFn: hanging, timeoutMs: 10 })
+      ).toBe(false)
+    })
+  })
 })
