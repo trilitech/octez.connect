@@ -1,6 +1,8 @@
 import {
   getAddressFromPublicKey,
   isValidAddress,
+  isTzaAddress,
+  isKeyOfKeyring,
   prefixPublicKey,
   isPublicKeySC,
   toHex,
@@ -86,6 +88,35 @@ describe('getAddressFromPublicKey', () => {
       const b = await getAddressFromPublicKey(MDPK_PUBLIC_KEY)
       expect(a).toBe(b)
       expect(a).toBe(TZ5_ADDRESS_DERIVED)
+    })
+  })
+
+  // Keys of the keyrings of stateful accounts (protocol Alpha onwards), with their hashes as
+  // octez-client computes them (`show address`). These hashes are not account addresses.
+  describe('fapk (tz7 / FAEST-128f) and SLpk (tz6 / SLH-DSA)', () => {
+    it.each([
+      [
+        'FAEST-128f',
+        'fapk2hdSYibExseUAh11UfZg5gzqiMAVsP5hzDEbFoLRd44beCkSbM',
+        'tz7NZMArGNjhmnXME1rssB1voPDyPhUNXbe2'
+      ],
+      [
+        'SLH-DSA-SHA2-128s',
+        'SLpk13JWmLKT7Vye1VCcGshaacBKhNo2UvSoU3uXVFghR48n2mzkHysW',
+        'tz6G6Sys1NSJqyGLDYunieguYP6b9g4SaDiL'
+      ],
+      [
+        'SLH-DSA-SHAKE-192f',
+        'SLpk32f5ceR13YBXyXdtDvFvDq4MWVAxy5jtA7du9JvaXdjkgourdB1ZepDcdhsNdu7fuexH6YRA8n',
+        'tz6DJQrFbyse1z5V5gW3EAShB9riQ74iMniW'
+      ],
+      [
+        'SLH-DSA-SHA2-256f',
+        'SLpk51xNf426m7E72S1kiB3ndyGQ3fvM1oBgjssnBQjMWVPVycjoxk96fWNnQJVvnr1WcFUX2XSQtGsPaweBDjB9LhnhWM5SiDnf',
+        'tz6LvVmfKyxECvYsaRrZsGKMUar5wKWo5eZx'
+      ]
+    ])('hashes a %s key as Octez', async (_, publicKey, hash) => {
+      await expect(getAddressFromPublicKey(publicKey)).resolves.toBe(hash)
     })
   })
 
@@ -345,4 +376,60 @@ describe('encodePoeChallengePayload', () => {
     expect(typeof encoded).toBe('string')
   })
 
+
+  describe('tza (stateful) accounts', () => {
+    // From octez-client of protocol Alpha (compute tza address from keys).
+    const tza = 'tzaKpDx5MefxVr6vp3tLsAQGfppJYSfxUd3L'
+
+    it('accepts a tza address', () => {
+      expect(isTzaAddress(tza)).toBe(true)
+      expect(isValidAddress(tza)).toBe(true)
+    })
+
+    it('rejects a tza address with a wrong checksum, and other addresses as tza', () => {
+      const corrupted = tza.slice(0, -1) + (tza.endsWith('x') ? 'y' : 'x')
+      expect(isTzaAddress(corrupted)).toBe(false)
+      expect(isValidAddress(corrupted)).toBe(false)
+      expect(isTzaAddress('tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx')).toBe(false)
+    })
+  })
+
+  describe('isKeyOfKeyring', () => {
+    const address = 'tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx'
+    const key = 'edpkvBSVQHcgGCkFSH1W8KL1VKkj8byT8haCA1ciPZAKwcLHtuQxwY'
+    const answer = (body: unknown, ok = true) =>
+      jest.fn(async () => ({ ok, json: async () => body })) as unknown as typeof fetch
+
+    it('asks the keyring of the account to the node, and finds the key', async () => {
+      const fetchFn = answer([{ name: 'default', public_key: key }])
+      expect(await isKeyOfKeyring('http://node/', address, key, { fetchFn })).toBe(true)
+      expect((fetchFn as jest.Mock).mock.calls[0][0]).toBe(
+        `http://node/chains/main/blocks/head/context/contracts/${address}/authenticator_keys`
+      )
+    })
+
+    it('fails closed: key absent, account not stateful, HTTP error, node unreachable', async () => {
+      const other = 'edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav'
+      expect(
+        await isKeyOfKeyring('http://node', address, key, {
+          fetchFn: answer([{ name: 'default', public_key: other }])
+        })
+      ).toBe(false)
+      expect(await isKeyOfKeyring('http://node', address, key, { fetchFn: answer(null) })).toBe(false)
+      expect(
+        await isKeyOfKeyring('http://node', address, key, { fetchFn: answer([], false) })
+      ).toBe(false)
+      const unreachable = jest.fn(async () => {
+        throw new TypeError('fetch failed')
+      }) as unknown as typeof fetch
+      expect(await isKeyOfKeyring('http://node', address, key, { fetchFn: unreachable })).toBe(false)
+      const hanging = jest.fn(
+        (_url: string, init: { signal: AbortSignal }) =>
+          new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new Error('aborted'))))
+      ) as unknown as typeof fetch
+      expect(
+        await isKeyOfKeyring('http://node', address, key, { fetchFn: hanging, timeoutMs: 10 })
+      ).toBe(false)
+    })
+  })
 })

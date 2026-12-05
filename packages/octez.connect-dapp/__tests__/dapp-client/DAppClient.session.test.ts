@@ -197,6 +197,94 @@ describe('DAppClient pairing and session checks', () => {
     await client.destroy()
   })
 
+  describe('a stateful account whose key does not hash to its address', () => {
+    const realFetch = global.fetch
+    const otherKey = 'edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav'
+    afterEach(() => {
+      global.fetch = realFetch
+    })
+
+    // The wallet reports the user's key for another tz1 address: a stateful account whose keys
+    // were rotated, if its keyring holds that key.
+    const rotate = async (answer: (userKey: string) => Promise<unknown>) => {
+      const other = await makeWallet('other')
+      const dapp = await connectedDapp()
+      ;(dapp.client as any).network = { type: 'mainnet', rpcUrl: 'http://dapp-node.test/' }
+      const fetchMock = jest.fn(() => answer(dapp.user.account.publicKey))
+      global.fetch = fetchMock as any
+      await dapp
+        .send(
+          dapp.user,
+          accountMessage('change_account_request', dapp.user.senderId, {
+            publicKey: dapp.user.account.publicKey,
+            address: other.account.address
+          })
+        )
+        .catch(() => undefined)
+
+      return { ...dapp, other, fetchMock }
+    }
+
+    it('is accepted when the node of the dapp has the key in the keyring of the account', async () => {
+      const { client, other, fetchMock, activeAddress } = await rotate(async (userKey) => ({
+        ok: true,
+        json: async () => [
+          { name: 'old', public_key: otherKey },
+          { name: 'default', public_key: userKey }
+        ]
+      }))
+      expect(fetchMock).toHaveBeenCalledWith(
+        `http://dapp-node.test/chains/main/blocks/head/context/contracts/${other.account.address}/authenticator_keys`,
+        expect.anything()
+      )
+      expect(await activeAddress()).toBe(other.account.address)
+      await client.destroy()
+    })
+
+    it('is rejected when the key is not in the keyring', async () => {
+      const { client, user, activeAddress } = await rotate(async () => ({
+        ok: true,
+        json: async () => [{ name: 'default', public_key: otherKey }]
+      }))
+      expect(await activeAddress()).toBe(user.account.address)
+      await client.destroy()
+    })
+
+    it('is rejected when the account is not stateful (null keyring)', async () => {
+      const { client, user, activeAddress } = await rotate(async () => ({
+        ok: true,
+        json: async () => null
+      }))
+      expect(await activeAddress()).toBe(user.account.address)
+      await client.destroy()
+    })
+
+    it('is rejected when the node is unreachable', async () => {
+      const { client, user, activeAddress } = await rotate(async () => {
+        throw new TypeError('fetch failed')
+      })
+      expect(await activeAddress()).toBe(user.account.address)
+      await client.destroy()
+    })
+  })
+
+  it('accepts "change account" to a tza account, whose key does not hash to its address', async () => {
+    const { client, user, send, activeAddress } = await connectedDapp()
+    // A tza (stateful) account of protocol Alpha: the hash of its keyring, signed by a key of it.
+    const tza = 'tzaKpDx5MefxVr6vp3tLsAQGfppJYSfxUd3L'
+
+    await send(
+      user,
+      accountMessage('change_account_request', user.senderId, {
+        publicKey: user.account.publicKey,
+        address: tza
+      })
+    )
+
+    expect(await activeAddress()).toBe(tza)
+    await client.destroy()
+  })
+
   it('ignores "disconnect" from a wallet it never paired with', async () => {
     const unknown = await makeWallet('unknown')
     const { client, user, send, closedEvents, activeAddress } = await connectedDapp()

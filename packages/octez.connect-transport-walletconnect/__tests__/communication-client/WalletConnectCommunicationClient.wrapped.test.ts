@@ -393,6 +393,60 @@ describe('sendMessage unwrapping and routing', () => {
   })
 })
 
+describe('the key name of operation requests (stateful accounts)', () => {
+  it('routes the key name of an operation request', async () => {
+    const client = new WalletConnectCommunicationClient(wcOptions, isLeader)
+    const sendOperations = jest.spyOn(client, 'sendOperations').mockResolvedValue(undefined)
+    await client.sendMessage(
+      JSON.stringify({
+        id: 'flat-op-1',
+        version: '2',
+        type: 'operation_request',
+        network: MAINNET_CAIP2,
+        operationDetails: [{ kind: 'transaction' }],
+        sourceAddress: 'tz1source',
+        keyName: 'laptop'
+      })
+    )
+    expect(sendOperations).toHaveBeenCalledWith({
+      operationDetails: [{ kind: 'transaction' }],
+      network: MAINNET_CAIP2,
+      sourceAddress: 'tz1source',
+      keyName: 'laptop'
+    })
+  })
+
+  it.each([
+    ['with', 'laptop', { keyName: 'laptop' }],
+    ['without', undefined, {}]
+  ])('sends tezos_send %s the key name', async (_, keyName, extra) => {
+    const client = new WalletConnectCommunicationClient(wcOptions, isLeader)
+    const request = jest.fn(() => new Promise(() => {}))
+    jest.spyOn(client as any, 'getSignClient').mockResolvedValue({ request })
+    jest.spyOn(client as any, 'getSession').mockReturnValue({ topic: 'topic1' })
+    jest.spyOn(client as any, 'getPermittedMethods').mockReturnValue(['tezos_send'])
+    jest.spyOn(client as any, 'checkAndExtendSession').mockResolvedValue(undefined)
+    jest.spyOn(client as any, 'resolveRequestNetworkName').mockReturnValue('mainnet')
+    jest.spyOn(client as any, 'getAccountOrPK').mockResolvedValue('tz1source')
+    jest.spyOn(client as any, 'validateNetworkAndAccount').mockReturnValue(undefined)
+    jest.spyOn(client as any, 'checkWalletReadiness').mockReturnValue(undefined)
+
+    await client.sendOperations({
+      operationDetails: [{ kind: 'transaction' } as any],
+      ...(keyName === undefined ? {} : { keyName })
+    })
+
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        request: {
+          method: 'tezos_send',
+          params: { account: 'tz1source', operations: [{ kind: 'transaction' }], ...extra }
+        }
+      })
+    )
+  })
+})
+
 describe('session proposal networks', () => {
   let client: WalletConnectCommunicationClient
   let connect: jest.Mock

@@ -12,6 +12,8 @@ export {
   recipientString,
   signMessage,
   isValidAddress,
+  isTzaAddress,
+  isKeyOfKeyring,
   prefixPublicKey,
   encodePoeChallengePayload,
   isPublicKeySC,
