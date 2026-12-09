@@ -6,7 +6,7 @@ import * as https from 'https'
 // the data the SDK ships with is stable and reproducible across builds. Bump
 // WALLET_LIST_VERSION to consume a new release; override via the
 // WALLET_LIST_VERSION env var for ad-hoc upgrades.
-const WALLET_LIST_VERSION = process.env.WALLET_LIST_VERSION ?? 'v1.0.3'
+const WALLET_LIST_VERSION = process.env.WALLET_LIST_VERSION ?? 'v1.0.7'
 const GITHUB_RELEASE_BASE = `https://github.com/trilitech/octez.connect-wallet-list/releases/download/${WALLET_LIST_VERSION}`
 const BEACON_UI_DATA_DIR = path.join(process.cwd(), 'packages/octez.connect-ui/src/data')
 
