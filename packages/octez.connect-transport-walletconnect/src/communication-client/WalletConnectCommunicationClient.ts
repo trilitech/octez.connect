@@ -141,6 +141,7 @@ interface InboundBlockchainRequest {
     signingType?: SigningType
     payload?: string
     sourceAddress?: string
+    keyName?: string
   }
 }
 
@@ -461,7 +462,8 @@ export class WalletConnectCommunicationClient extends CommunicationClient {
             this.sendOperations({
               operationDetails: payload.operationDetails ?? [],
               network: payload.network,
-              sourceAddress: payload.sourceAddress
+              sourceAddress: payload.sourceAddress,
+              ...(payload.keyName === undefined ? {} : { keyName: payload.keyName })
             }).catch((error: Error) => logger.error(`sendOperations failed: ${error.message}`))
             break
           case 'sign_payload_request':
@@ -799,6 +801,8 @@ export class WalletConnectCommunicationClient extends CommunicationClient {
     operationDetails: PartialTezosOperation[]
     network?: Network | string
     sourceAddress?: string
+    /** The key of the keyring of a stateful source which signs (protocol Alpha onwards). */
+    keyName?: string
   }) {
     const signClient = await this.getSignClient()
 
@@ -834,7 +838,11 @@ export class WalletConnectCommunicationClient extends CommunicationClient {
           method: PermissionScopeMethods.OPERATION_REQUEST,
           params: {
             account: isPublicKeySC(account) ? await getAddressFromPublicKey(account) : account,
-            operations: operationRequest.operationDetails
+            operations: operationRequest.operationDetails,
+            // Optional: wallets which do not support stateful accounts ignore it.
+            ...(operationRequest.keyName === undefined
+              ? {}
+              : { keyName: operationRequest.keyName })
           }
         }
       })
