@@ -127,7 +127,6 @@ jest.mock('@tezos-x/octez.connect-core', () => {
       }
       postMessage(_msg: any) {}
     },
-    BACKEND_URL: '',
     getError: (_t: any, _d: any) => new Error('beacon error')
   }
 })
@@ -151,11 +150,6 @@ describe('DAppClient — basic unit tests', () => {
     client.subscribeToEvent(BeaconEvent.ACTIVE_ACCOUNT_SET, () => {})
   })
 
-  it('addQueryParam returns "key=value"', () => {
-    // addQueryParam is private — cast to any to reach it
-    const result = (client as any).addQueryParam('foo', 'bar')
-    expect(result).toBe('foo=bar')
-  })
 
   it('addOpenRequest stores given promise in openRequests map', () => {
     const p = new ExposedPromise<{ foo: string }, any>()
@@ -181,6 +175,44 @@ describe('DAppClient — basic unit tests', () => {
     client.removeBlockchain('chain-1')
     expect((client as any).blockchains.has('chain-1')).toBe(false)
   })
+})
+
+// The papers.tech metrics backend has been shut down. `enableMetrics` is deprecated and must not
+// cause any network request or local metrics storage.
+describe('DAppClient — retired metrics', () => {
+  const originalFetch = (global as any).fetch
+
+  afterEach(() => {
+    ;(global as any).fetch = originalFetch
+  })
+
+  it.each([true, false, undefined])(
+    'sends no metrics and stores no user id when enableMetrics is %p',
+    async (enableMetrics) => {
+      const fetchSpy = jest.fn().mockResolvedValue({ ok: true, status: 200 })
+      ;(global as any).fetch = fetchSpy
+
+      const storage = new LocalStorage()
+      const setSpy = jest.spyOn(storage, 'set')
+
+      const metricsClient = new DAppClient({
+        name: 'MetricsApp',
+        storage,
+        preferredNetwork: NetworkType.MAINNET,
+        enableMetrics
+      })
+      // let constructor-time async work settle
+      await new Promise((resolve) => setTimeout(resolve, 0))
+
+      // Other fetches (e.g. the wallet list CDN) are fine; nothing may go to the old backend.
+      const urls = fetchSpy.mock.calls.map(([url]) => String(url))
+      expect(urls.filter((url) => /papers\.tech|metrics|bug-report/.test(url))).toEqual([])
+      const writtenKeys = setSpy.mock.calls.map(([key]) => key)
+      expect(writtenKeys).not.toContain('beacon:user-id')
+      expect(writtenKeys).not.toContain('beacon:enable_metrics')
+      expect((metricsClient as any).sendMetrics).toBeUndefined()
+    }
+  )
 })
 
 describe('DAppClient — abort handling', () => {
@@ -840,8 +872,6 @@ describe('DAppClient.requestSignPayload — payload/signing type consistency', (
     })
     sent = jest.fn()
     jest.spyOn(client, 'getActiveAccount').mockResolvedValue({ address: 'tz1src' } as any)
-    jest.spyOn(client as any, 'sendMetrics').mockResolvedValue(undefined)
-    jest.spyOn(client as any, 'buildPayload').mockResolvedValue({})
     jest.spyOn(client as any, 'checkMakeRequest').mockImplementation(async () => {
       throw SENTINEL
     })

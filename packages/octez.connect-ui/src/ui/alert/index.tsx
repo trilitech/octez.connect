@@ -5,7 +5,6 @@ import { AlertConfig, ConfigurableAlertProps } from '../common'
 import PairingAlert from './components/pairing-alert'
 import InfoAlert from './components/info-alert'
 import { getColorMode } from '../../utils/colorMode'
-import { NetworkType } from '@tezos-x/octez.connect-types'
 
 // Import the bundled CSS as a raw string
 import cssText from './aggregated.css'
@@ -41,20 +40,13 @@ const openAlert = (config: AlertConfig) => {
   show$.next(true)
 }
 
+/**
+ * @deprecated No-op. The built-in bug report form was removed because its backend (papers.tech)
+ * has been shut down. Kept only so existing imports keep compiling; it will be removed in a
+ * future major release.
+ */
 const openBugReport = () => {
-  const stub = Promise.resolve('')
-  openAlert({
-    title: '',
-    body: '',
-    buttons: [],
-    openBugReport: true,
-    pairingPayload: {
-      walletConnectSyncCode: stub,
-      p2pSyncCode: stub,
-      postmessageSyncCode: stub,
-      networkType: NetworkType.MAINNET
-    }
-  })
+  // intentionally empty
 }
 
 const closeAlert = () => {
@@ -100,7 +92,7 @@ const AlertRoot = (props: AlertConfig) => {
   }
 
   const Alert = () => {
-    return config.pairingPayload || config.openBugReport ? (
+    return config.pairingPayload ? (
       <PairingAlert {...filteredProps} />
     ) : (
       <InfoAlert {...filteredProps} />

@@ -159,7 +159,9 @@ export interface DAppClientOptions {
   enableAppSwitching?: boolean
 
   /**
-   * Enable metrics tracking (Disabled by Default)
+   * @deprecated Ignored. The built-in metrics backend (papers.tech) has been shut down and the
+   * SDK no longer sends usage metrics. Setting this has no effect; it will be removed in a
+   * future major release.
    */
   enableMetrics?: boolean
 

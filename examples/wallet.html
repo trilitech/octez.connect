@@ -14,18 +14,6 @@
       window.beaconSdkDebugEnabled = true
     </script>
 
-    <script
-      src="https://browser.sentry-cdn.com/7.91.0/bundle.min.js"
-      crossorigin="anonymous"
-    ></script>
-
-    <script>
-      Sentry.init({
-        dsn: 'https://385962b1cc80428186f09e7a237885c8@sentry.papers.tech/208',
-        tracesSampleRate: 1.0
-      })
-    </script>
-
     <script src="./octez.connect.min.js"></script>
   </head>
 
@@ -124,7 +112,7 @@
             if (message.type === beacon.BeaconMessageType.PermissionRequest) {
               // Show a UI to the user where he can confirm sharing an account with the DApp
 
-              // const URL = 'https://beacon-notification-oracle.dev.gke.papers.tech'
+              // const URL = 'https://your-notification-oracle.example' // TODO: Replace with your own oracle
               const publicKey = '3b92229274683b338cf8b040cf91ac0f8e19e410f06eda5537ef077e718e0026'
 
               // const res = await client.registerPush(

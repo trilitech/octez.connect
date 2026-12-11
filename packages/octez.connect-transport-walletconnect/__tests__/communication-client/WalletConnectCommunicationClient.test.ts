@@ -17,7 +17,6 @@ jest.mock('@tezos-x/octez.connect-core', () => {
     WCStorage: jest.fn().mockImplementation(() => ({
       onMessageHandler: undefined,
       onErrorHandler: undefined,
-      backup: jest.fn(),
       resetState: jest.fn(),
       notify: jest.fn()
     })),
