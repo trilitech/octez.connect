@@ -549,7 +549,14 @@ export class WalletConnectCommunicationClient extends CommunicationClient {
     }
 
     const fanout: Record<string, { address: string; publicKey: string }> = {}
-    const pending: { chainName: string; chainId: string; address: string }[] = []
+    // (b) and (c) pair an address with a key from different sources, so both
+    // are checked below: the key must hash to the namespace address.
+    const pending: {
+      chainName: string
+      chainId: string
+      address: string
+      publicKey?: string
+    }[] = []
 
     for (const [chainName, addressOrPbk] of byChain) {
       const chainId = tezosCaip2FromNetworkType(chainName as NetworkType)
@@ -577,10 +584,12 @@ export class WalletConnectCommunicationClient extends CommunicationClient {
           '[resolveAccountsFanout]: Have pubkey in sessionProperties, skipping "get_accounts" call',
           session.sessionProperties
         )
-        fanout[chainId] = {
+        pending.push({
+          chainName,
+          chainId,
           address: addressOrPbk,
           publicKey: session.sessionProperties.pubkey
-        }
+        })
       } else {
         // (c) Ask the wallet, per remaining chain, in parallel below.
         pending.push({ chainName, chainId, address: addressOrPbk })
@@ -588,19 +597,30 @@ export class WalletConnectCommunicationClient extends CommunicationClient {
     }
 
     await Promise.all(
-      pending.map(async ({ chainName, chainId, address }) => {
+      pending.map(async ({ chainName, chainId, address, publicKey: knownKey }) => {
         try {
-          const result = await this.fetchAccounts(session.topic, `${TEZOS_PLACEHOLDER}:${chainName}`)
-          const entry = result?.find((account) => account.address === address) ?? result?.[0]
+          let publicKey = knownKey
+          if (!publicKey) {
+            const chain = `${TEZOS_PLACEHOLDER}:${chainName}`
+            const result = await this.fetchAccounts(session.topic, chain)
+            // Only accept the account the session namespace lists for this chain.
+            const entry = result?.find((account) => account.address === address)
 
-          if (!entry) {
-            throw new Error('No account shared by wallet')
-          }
-          if (!entry.pubkey) {
-            throw new Error('Public Key in `tezos_getAccounts` is empty!')
+            if (!entry) {
+              throw new Error('No account shared by wallet')
+            }
+            if (!entry.pubkey) {
+              throw new Error('Public Key in `tezos_getAccounts` is empty!')
+            }
+            publicKey = entry.pubkey
           }
 
-          fanout[chainId] = { address: entry.address ?? address, publicKey: entry.pubkey }
+          // An unreadable key throws here and is dropped like any other failure.
+          if ((await getAddressFromPublicKey(publicKey)) !== address) {
+            throw new Error('Public key does not match the session account')
+          }
+
+          fanout[chainId] = { address, publicKey }
         } catch (error: unknown) {
           logger.warn(
             'resolveAccountsFanout',
@@ -1241,6 +1261,13 @@ export class WalletConnectCommunicationClient extends CommunicationClient {
 
         if (!publicKey) {
           throw new Error('Public key for the new account not provided')
+        }
+        // Same rule as the permission fanout: the key must hash to the account.
+        if (
+          !isPublicKeySC(addressOrPbk) &&
+          (await getAddressFromPublicKey(publicKey)) !== addressOrPbk
+        ) {
+          throw new Error('Public key does not match the new account')
         }
 
         // Map the WC chain NAME to its genesis CAIP-2 network so the account
