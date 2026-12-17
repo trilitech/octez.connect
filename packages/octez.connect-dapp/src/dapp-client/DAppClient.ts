@@ -161,6 +161,11 @@ import { DAppClientOptions } from './DAppClientOptions'
 
 const logger = new Logger('DAppClient')
 
+// One account as a blockchain parser returns it from a permission response.
+type AccountEntry = Awaited<
+  ReturnType<Blockchain['getAccountInfosFromPermissionResponse']>
+>[number]
+
 // Surfaced when a permission response yields zero account records.
 const EMPTY_PERMISSION_ACCOUNTS_MESSAGE =
   'Wallet permission response did not include any accounts. Please re-pair the wallet and try again.'
@@ -1677,15 +1682,46 @@ export class DAppClient extends Client {
     // misrouting v4 responses when no peer is persisted yet.
     const walletPeerV3 = await this.getPeer()
     const walletPeerVersionV3: string = effectivePeerVersion(walletPeerV3) ?? response.version
-    const partialAccountInfos = await blockchain.getAccountInfosFromPermissionResponse(
+    const parsedEntries = await this.parseAccountEntries(
+      blockchain,
       response.message,
       walletPeerVersionV3
     )
+    const keptEntries = await this.dropAccountsWithMismatchedKey(
+      parsedEntries,
+      blockchain.identifier,
+      connectionInfo.origin,
+      (response.message.blockchainData as { walletType?: string }).walletType
+    )
+    const keyCheckedAccountInfos = keptEntries.map((e) => e.partial)
 
-    const blockchainDataScopes = (
-      response.message.blockchainData as { scopes?: PermissionScope[] }
-    ).scopes
-    const accountInfos: AccountInfo[] = partialAccountInfos.map(
+    // Neither the stored `chainData` nor the returned message may carry an
+    // entry that was refused above.
+    const originalData = response.message.blockchainData as {
+      accounts?: Record<string, unknown>
+    }
+    const originalAccounts = originalData.accounts
+    const responseMessage: PermissionResponseV3 =
+      keptEntries.length < parsedEntries.length &&
+      originalAccounts &&
+      typeof originalAccounts === 'object' &&
+      !Array.isArray(originalAccounts)
+        ? ({
+            ...response.message,
+            blockchainData: {
+              ...response.message.blockchainData,
+              accounts: Object.fromEntries(
+                keptEntries
+                  .filter((e) => e.chainKey !== undefined)
+                  .map((e) => [e.chainKey as string, originalAccounts[e.chainKey as string]])
+              )
+            }
+          } as PermissionResponseV3)
+        : response.message
+
+    const blockchainDataScopes = (responseMessage.blockchainData as { scopes?: PermissionScope[] })
+      .scopes
+    const accountInfos: AccountInfo[] = keyCheckedAccountInfos.map(
       (p) =>
         ({
           accountIdentifier: p.accountId,
@@ -1699,7 +1735,7 @@ export class DAppClient extends Client {
           network: p.network,
           scopes: blockchainDataScopes ?? p.scopes,
           connectedAt: new Date().getTime(),
-          chainData: response.message.blockchainData
+          chainData: responseMessage.blockchainData
         } as unknown as AccountInfo)
     )
 
@@ -1715,7 +1751,7 @@ export class DAppClient extends Client {
     await blockchain.handleResponse({
       request,
       account: accountInfo,
-      output: response,
+      output: { ...response, message: responseMessage },
       blockExplorer: this.blockExplorer,
       connectionContext: connectionInfo,
       walletInfo: await this.getWalletInfo()
@@ -1734,7 +1770,7 @@ export class DAppClient extends Client {
     })
 
     // return output
-    return response.message
+    return responseMessage
   }
 
   public async request(input: BlockchainRequestV3): Promise<BlockchainResponseV3> {
@@ -1906,37 +1942,52 @@ export class DAppClient extends Client {
         : null
     let accountInfo: AccountInfo | undefined
 
-    if (isV4Session) {
-      const requestedNetworks: string[] = (request.networks ?? []).map((n) =>
-        normalizeTezosCaip2(n.chainId)
-      )
-      const servedChainIds: string[] = multiNetworkAccounts
-        ? Object.keys(multiNetworkAccounts).map(normalizeTezosCaip2)
-        : []
+    let returnedAccounts: PermissionResponseAccounts | undefined
+    const requestedNetworks: string[] = (request.networks ?? []).map((n) =>
+      normalizeTezosCaip2(n.chainId)
+    )
 
-      const isMinimumVersionV4OrHigher = isMultiNetworkVersion(this.requiredMinimumVersion)
-      // Reject silently-degraded responses: a v4 session with >=2 networks
-      // requested but no accounts fanout returned.
-      if (requestedNetworks.length >= 2 && isMinimumVersionV4OrHigher) {
-        const missing = requestedNetworks.filter((c) => !servedChainIds.includes(c))
-        if (missing.length > 0) {
-          throw new NetworksUnsupportedBeaconError({
-            requestedNetworks,
-            unsupportedNetworks: missing
-          })
-        }
-      }
+    if (isV4Session && !multiNetworkAccounts) {
+      this.assertRequestedNetworksServed(requestedNetworks, [])
     }
 
     if (isV4Session && multiNetworkAccounts) {
-      const builtAccounts = await this.buildAccountInfosFromV4Fanout(
+      const built = await this.buildAccountInfosFromV4Fanout(
         message,
         multiNetworkAccounts,
         walletPeerVersion ?? '0',
         connectionInfo
       )
+      // A network whose entry was refused counts as not served.
+      const droppedChainIds = built.droppedKeys.map(normalizeTezosCaip2)
+      this.assertRequestedNetworksServed(
+        requestedNetworks,
+        Object.keys(multiNetworkAccounts)
+          .map(normalizeTezosCaip2)
+          .filter((c) => !droppedChainIds.includes(c))
+      )
+      // The first requested network is the primary one: never let the
+      // active account move to another network because its entry was refused.
+      const primaryNetwork = requestedNetworks[0]
+      if (primaryNetwork && droppedChainIds.includes(primaryNetwork)) {
+        throw new NetworksUnsupportedBeaconError({
+          requestedNetworks,
+          unsupportedNetworks: [primaryNetwork]
+        })
+      }
+      const ordered = [...built.entries].sort(
+        (x, y) =>
+          Number(normalizeTezosCaip2(y.key) === primaryNetwork) -
+          Number(normalizeTezosCaip2(x.key) === primaryNetwork)
+      )
+      const builtAccounts = ordered.map((e) => e.account)
       await this.accountManager.addAccounts(builtAccounts)
       accountInfo = builtAccounts[0]
+      if (built.droppedKeys.length > 0) {
+        returnedAccounts = Object.fromEntries(
+          ordered.map((e) => [e.key, multiNetworkAccounts[e.key]])
+        )
+      }
       if (!accountInfo) {
         throw new Error(
           EMPTY_PERMISSION_ACCOUNTS_MESSAGE
@@ -1958,6 +2009,9 @@ export class DAppClient extends Client {
 
     const output: PermissionResponseOutput = {
       ...message,
+      ...(returnedAccounts
+        ? { accounts: returnedAccounts, publicKey: accountInfo.publicKey ?? message.publicKey }
+        : {}),
       walletKey: accountInfo.walletKey,
       address: accountInfo.address,
       accountInfo
@@ -3481,6 +3535,121 @@ export class DAppClient extends Client {
     return notificationResponse.json()
   }
 
+  // Throws when the dApp required multi-network support (minimum version 4),
+  // asked for two or more networks and some of them are not served.
+  private assertRequestedNetworksServed(requested: string[], served: string[]): void {
+    if (requested.length < 2 || !isMultiNetworkVersion(this.requiredMinimumVersion)) {
+      return
+    }
+    const missing = requested.filter((c) => !served.includes(c))
+    if (missing.length > 0) {
+      throw new NetworksUnsupportedBeaconError({
+        requestedNetworks: requested,
+        unsupportedNetworks: missing
+      })
+    }
+  }
+
+  // Run the blockchain's parser on a permission response. A Tezos multi-network
+  // fanout is parsed one network at a time so each parsed account stays tied to
+  // the key it came under; any other shape is parsed in one go.
+  private async parseAccountEntries(
+    blockchain: Blockchain,
+    permissionResponse: PermissionResponseV3,
+    peerVersion: string
+  ): Promise<{ chainKey?: string; partial: AccountEntry; address: string; publicKey: string }[]> {
+    const data = permissionResponse.blockchainData as {
+      accounts?: Record<string, unknown>
+    }
+    const fanout = data?.accounts
+    const perNetwork =
+      blockchain.identifier === 'tezos' &&
+      isMultiNetworkVersion(peerVersion) &&
+      Boolean(fanout) &&
+      typeof fanout === 'object' &&
+      !Array.isArray(fanout)
+
+    const calls: { chainKey?: string; response: PermissionResponseV3 }[] = perNetwork
+      ? Object.entries(fanout ?? {}).map(([chainKey, raw]) => ({
+          chainKey,
+          response: {
+            ...permissionResponse,
+            blockchainData: { ...permissionResponse.blockchainData, accounts: { [chainKey]: raw } }
+          } as PermissionResponseV3
+        }))
+      : [{ response: permissionResponse }]
+
+    const entries: {
+      chainKey?: string
+      partial: AccountEntry
+      address: string
+      publicKey: string
+    }[] = []
+    for (const call of calls) {
+      const partials = await blockchain.getAccountInfosFromPermissionResponse(
+        call.response,
+        peerVersion
+      )
+      for (const partial of partials) {
+        entries.push({
+          chainKey: call.chainKey,
+          partial,
+          address: partial.address,
+          publicKey: partial.publicKey
+        })
+      }
+    }
+
+    return entries
+  }
+
+  /**
+   * Keep only the entries of a permission response whose address is derived
+   * from the public key they carry, as `onNewAccount` requires for a single
+   * account. An entry that has both fields but whose key does not derive the
+   * address, or whose key cannot be parsed, is dropped with a warning; the
+   * callers then fail with EMPTY_PERMISSION_ACCOUNTS_MESSAGE if none is left.
+   * The public key a parser copies from the top level of the response onto an
+   * entry counts as that entry's key. Entries with no address or no key, other
+   * blockchains (their keys and addresses follow other rules), abstracted
+   * accounts at a KT1 address (their key never derives it) and WalletConnect
+   * (checked in its transport) are kept as they are. This is the one place to
+   * add further exemptions.
+   */
+  private async dropAccountsWithMismatchedKey<T extends { address?: string; publicKey?: string }>(
+    entries: T[],
+    blockchainIdentifier: string,
+    origin: Origin,
+    walletType: string | undefined
+  ): Promise<T[]> {
+    if (blockchainIdentifier !== 'tezos' || origin === Origin.WALLETCONNECT) {
+      return entries
+    }
+
+    const kept: T[] = []
+    for (const entry of entries) {
+      if (!entry.address || !entry.publicKey) {
+        kept.push(entry)
+        continue
+      }
+      if (walletType === 'abstracted_account' && entry.address.startsWith(CONTRACT_PREFIX)) {
+        kept.push(entry)
+        continue
+      }
+      const derived = await getAddressFromPublicKey(entry.publicKey).catch(() => undefined)
+      if (derived === entry.address) {
+        kept.push(entry)
+      } else {
+        logger.warn(
+          'dropAccountsWithMismatchedKey',
+          `Dropping account "${entry.address}": its public key does not match the address`
+        )
+      }
+    }
+
+    return kept
+  }
+
   // Delegate the per-network unpacking to the Tezos blockchain plug-in (the
   // single owner of the v4 fanout shape) and enrich each returned record with
   // the envelope-level AccountInfo metadata that the parser doesn't see.
@@ -3489,7 +3658,10 @@ export class DAppClient extends Client {
     fanout: PermissionResponseAccounts,
     peerVersion: string,
     connectionInfo: ConnectionContext
-  ): Promise<AccountInfo[]> {
+  ): Promise<{
+    entries: { key: string; account: AccountInfo }[]
+    droppedKeys: string[]
+  }> {
     // Keyed by the CAIP-2 namespace `'tezos'`, which is also the wire-format
     // `blockchainIdentifier` carried by PermissionRequestV3/Response. The
     // dApp must have registered `new TezosBlockchain()` via `addBlockchain`
@@ -3521,15 +3693,27 @@ export class DAppClient extends Client {
       }
     } as unknown as PermissionResponseV3<'tezos'>
 
-    const partials = await tezosBlockchain.getAccountInfosFromPermissionResponse(
+    const parsedEntries = await this.parseAccountEntries(
+      tezosBlockchain,
       synthesizedResponse,
       peerVersion
     )
 
     const walletKey = (await this.storage.get(StorageKey.LAST_SELECTED_WALLET))?.key
 
-    return Promise.all(
-      partials.map(async (p) => {
+    const keptEntries = await this.dropAccountsWithMismatchedKey(
+      parsedEntries,
+      'tezos',
+      connectionInfo.origin,
+      message.walletType
+    )
+    const droppedKeys = parsedEntries
+      .filter((e) => !keptEntries.includes(e))
+      .map((e) => e.chainKey as string)
+
+    const entries = await Promise.all(
+      keptEntries.map(async (entry) => {
+        const p = entry.partial
         if (!p.publicKey && !p.address) {
           throw new Error('PublicKey or Address must be defined for multi-network account')
         }
@@ -3539,7 +3723,7 @@ export class DAppClient extends Client {
         const accountIdentifier =
           p.address || !p.network ? p.accountId : await getAccountIdentifier(address, p.network)
 
-        return {
+        const account: AccountInfo = {
           accountIdentifier,
           senderId: message.senderId,
           origin: {
@@ -3563,8 +3747,12 @@ export class DAppClient extends Client {
             ? { hasVerifiedChallenge: false }
             : {})
         }
+
+        return { key: entry.chainKey as string, account }
       })
     )
+
+    return { entries, droppedKeys }
   }
 
   /**
@@ -3698,7 +3886,7 @@ export class DAppClient extends Client {
       message.walletType !== 'abstracted_account'
     ) {
       const derived = await getAddressFromPublicKey(publicKey).catch(() => undefined)
-      if (derived && derived !== message.address) {
+      if (derived !== message.address) {
         throw new Error(`Address "${message.address}" does not match its public key`)
       }
     }

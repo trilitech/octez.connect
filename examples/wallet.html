@@ -161,16 +161,17 @@
               // account per requested network). Legacy single-network requests
               // (no `networks`) keep the flat single-account response above.
               if (Array.isArray(message.networks) && message.networks.length > 0) {
-                const addresses = [
-                  'tz1RAf7CZDoa5Z94RdE2VMwfrRWeyiNAXTrw',
-                  'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb'
+                // One account per network; each address is derived from its key.
+                const accounts = [
+                  { publicKey, address: 'tz1RAf7CZDoa5Z94RdE2VMwfrRWeyiNAXTrw' },
+                  {
+                    publicKey: 'edpkvGfYw3LyB1UcCahKQk4rF2tvbMUk8GFiTuMjL75uGXrpvKXhjn',
+                    address: 'tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb'
+                  }
                 ]
                 response.accounts = {}
                 message.networks.forEach((n, i) => {
-                  response.accounts[n.chainId] = {
-                    publicKey,
-                    address: addresses[i % addresses.length]
-                  }
+                  response.accounts[n.chainId] = accounts[i % accounts.length]
                 })
               }
 
