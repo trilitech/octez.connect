@@ -3,7 +3,7 @@ import { pairWithWCWallet } from './utils'
 
 // Real genesis chain ids (CAIP-2) — must match TEZOS_NETWORK_GENESIS_IDS.
 const L1 = 'tezos:NetXdQprcVkpaWU' // mainnet
-const L2 = 'tezos:NetXnHfVqm9iesp' // ghostnet
+const L2 = 'tezos:NetXsqzbfFenSTS' // shadownet
 
 // WalletConnect e2e depends on the public relay, which is known to be flaky.
 // Every test is marked slow (3x timeout) via test.slow() in the hooks/tests.
@@ -281,7 +281,7 @@ test.describe('WalletConnect multi-network flow', () => {
 
     try {
       // The mock wallet approves one CAIP account per proposed chain
-      // (required: ghostnet, optional: ghostnet + mainnet) and serves
+      // (required: shadownet, optional: shadownet + mainnet) and serves
       // tezos_getAccounts per chain, so the dApp must materialise exactly two
       // accounts keyed by the REAL genesis chain ids.
       await expect(dapp.locator('#accounts .account-row')).toHaveCount(2, { timeout: 60_000 })

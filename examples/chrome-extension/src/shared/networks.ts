@@ -13,10 +13,10 @@ export const KNOWN_NETWORKS: Record<string, NetworkConfig> = {
     name: 'Mainnet',
     rpcUrl: 'https://mainnet.api.tez.ie'
   },
-  ghostnet: {
-    type: 'ghostnet',
-    name: 'Ghostnet',
-    rpcUrl: 'https://rpc.ghostnet.teztnets.com'
+  shadownet: {
+    type: 'shadownet',
+    name: 'Shadownet',
+    rpcUrl: 'https://rpc.shadownet.teztnets.com'
   },
   weeklynet: {
     type: 'weeklynet',
@@ -30,6 +30,7 @@ export const KNOWN_NETWORKS: Record<string, NetworkConfig> = {
   }
 }
 
+/** Throws for an unknown network: falling back to mainnet could spend real money. */
 export function resolveRpcUrl(network?: NetworkConfig | null): string {
   if (network?.rpcUrl) {
     return network.rpcUrl
@@ -39,24 +40,23 @@ export function resolveRpcUrl(network?: NetworkConfig | null): string {
     return KNOWN_NETWORKS[network.type].rpcUrl as string
   }
 
-  return KNOWN_NETWORKS.mainnet.rpcUrl as string
+  throw new Error(`Network not supported: ${network?.type || 'none given'}`)
 }
 
-export function getExplorerUrl(address: string, networkType: string = 'mainnet'): string {
+export function getExplorerUrl(address: string, networkType?: string): string {
   switch (networkType) {
     case 'mainnet':
       return `https://tzkt.io/${address}`
-    case 'ghostnet':
-      return `https://ghostnet.tzkt.io/${address}`
+    case 'shadownet':
+      return `https://shadownet.tzkt.io/${address}`
     default:
-      return `https://tzkt.io/${address}`
+      return '#'
   }
 }
 
 export async function fetchBalance(address: string, network?: NetworkConfig): Promise<string> {
-  const rpcUrl = resolveRpcUrl(network)
-
   try {
+    const rpcUrl = resolveRpcUrl(network)
     const response = await fetch(`${rpcUrl}/chains/main/blocks/head/context/contracts/${address}/balance`)
 
     if (!response.ok) {

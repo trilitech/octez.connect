@@ -260,6 +260,9 @@
       }
     </script>
     <script>
+      // Off: this contract does not exist on Shadownet. To turn the page on again, deploy one there,
+      // set its address below and set this to true.
+      const ACCOUNT_ABSTRACTION_ENABLED = false
       const ABSTRACTED_ACCOUNT_ADDRESS = 'KT1FwoPj4mVmHrTcfmWiq5PaXnHVXsnw7zZv'
       const challengeData = {
         challenge_id: undefined,
@@ -277,10 +280,10 @@
           relayUrl: 'wss://relay.walletconnect.com'
         },
         storage: new beacon.LocalStorage('DAPP'),
-        preferredNetwork: beacon.NetworkType.GHOSTNET
+        preferredNetwork: beacon.NetworkType.SHADOWNET
       })
 
-      const Tezos = new taquito.TezosToolkit('https://rpc.ghostnet.teztnets.com/')
+      const Tezos = new taquito.TezosToolkit('https://rpc.shadownet.teztnets.com/')
       Tezos.setWalletProvider(new BeaconWallet(dappClient))
 
       const updateActiveAccount = () => {
@@ -339,6 +342,12 @@
         document.getElementById('status').innerText = status ? 'Status: ' + status : status
       }
 
+      if (!ACCOUNT_ABSTRACTION_ENABLED) {
+        setStatus('Account abstraction is turned off: the demo contract is not on Shadownet yet.')
+        document.getElementById('paste').disabled = true
+        document.getElementById('requestPermissions').disabled = true
+      }
+
       // Add event listener to the button
       document.getElementById('paste').addEventListener('click', () => {
         const addPeer = (text) => {
@@ -368,7 +377,7 @@
         }
       })
 
-      client.init().then(() => {
+      const startWallet = () => {
         console.log('init')
         client
           .connect(async (message) => {
@@ -438,7 +447,8 @@
             setStatus('')
           })
           .catch((error) => console.error('connect error', error))
-      }) // Establish P2P connection
+      }
+      if (ACCOUNT_ABSTRACTION_ENABLED) client.init().then(startWallet) // Establish P2P connection
 
       // Add event listener to the button
       document.getElementById('reset').addEventListener('click', () => {
@@ -452,7 +462,7 @@
         dappClient
           .requestPermissions({
             network: {
-              type: beacon.NetworkType.GHOSTNET
+              type: beacon.NetworkType.SHADOWNET
             }
           })
           .then((permissions) => {

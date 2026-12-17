@@ -11,6 +11,7 @@ import {
   type OperationRequestOutput,
   type PermissionScope
 } from '@tezos-x/octez.connect-types'
+import { networkTypeFromTezosCaip2 } from '@tezos-x/octez.connect-core'
 import { assertSignPayloadConsistent, SignPayloadConsistencyError } from '@tezos-x/octez.connect-utils'
 import { parseOperationNumber } from '../wallet/operationNumbers'
 
@@ -22,6 +23,7 @@ import type {
   NetworkConfig,
   TezosOperation
 } from './types'
+import { resolveRpcUrl } from '../shared/networks'
 
 /**
  * Thrown when a request cannot be shown to the user because it is malformed. It carries the
@@ -116,6 +118,20 @@ function toUISignRequest(message: SignPayloadRequestOutput): UISignRequest {
 
 const NUMBER_FIELDS = ['amount', 'fee', 'gas_limit', 'storage_limit', 'balance'] as const
 
+// `network` is a Network object, or a CAIP-2 chain id string on the multi-network path.
+function toOperationNetwork(network: OperationRequestOutput['network'] | string): NetworkConfig {
+  const requested: NetworkConfig =
+    typeof network === 'string'
+      ? { type: networkTypeFromTezosCaip2(network) ?? network }
+      : { type: network?.type, rpcUrl: network?.rpcUrl }
+
+  try {
+    return { type: requested.type, rpcUrl: resolveRpcUrl(requested) }
+  } catch (error) {
+    throw new RequestRefusedError((error as Error).message, BeaconErrorType.NETWORK_NOT_SUPPORTED)
+  }
+}
+
 function toUIOperationRequest(message: OperationRequestOutput): UIOperationRequest {
   // Check the number fields when the request arrives, so that a bad one is refused with an error
   // the dApp receives. Each one is kept as a digit string, or left unset when empty: the modal
@@ -141,11 +157,7 @@ function toUIOperationRequest(message: OperationRequestOutput): UIOperationReque
     appName: message.appMetadata?.name || 'Unknown App',
     appIcon: message.appMetadata?.icon,
     operations,
-    // `network` is a Network object, or a CAIP-2 chain id string on the multi-network path.
-    network:
-      typeof message.network === 'string'
-        ? { type: message.network }
-        : { type: message.network?.type || 'mainnet', rpcUrl: message.network?.rpcUrl }
+    network: toOperationNetwork(message.network)
   }
 }
 

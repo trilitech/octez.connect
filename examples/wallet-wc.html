@@ -39,9 +39,9 @@
         publicKey: 'edpkvGfYw3LyB1UcCahKQk4rF2tvbMUk8GFiTuMjL75uGXrpvKXhjn',
         privateKey: 'edsktesttesttesttesttesttesttesttesttesttesttestte',
         network: {
-          type: 'ghostnet',
-          name: 'Tezos Ghostnet',
-          rpcUrl: 'https://ghostnet.api.tez.ie'
+          type: 'shadownet',
+          name: 'Tezos Shadownet',
+          rpcUrl: 'https://rpc.shadownet.teztnets.com'
         }
       }
 
@@ -135,7 +135,7 @@
               ...new Set([...(required.chains || []), ...(optional.chains || [])])
             ]
             if (chains.length === 0) {
-              chains.push(`${key}:ghostnet`)
+              chains.push(`${key}:shadownet`)
             }
             const methods = [
               ...new Set([...(required.methods || []), ...(optional.methods || [])])
@@ -378,10 +378,10 @@
           const namespaces = { ...session.namespaces }
 
           // 4) Update the Tezos account entry (index 0) to use the new address
-          //    Format is “tezos:ghostnet:<address>”
+          //    Format is “tezos:shadownet:<address>”
           //    (if you also need to update publicKey in index 1, do so here)
           const oldEntry = namespaces.tezos.accounts[0].split(':')
-          // oldEntry is [ "tezos", "ghostnet", "<oldAddress>" ]
+          // oldEntry is [ "tezos", "shadownet", "<oldAddress>" ]
           oldEntry[2] = newAddress
           namespaces.tezos.accounts[0] = oldEntry.join(':')
 
