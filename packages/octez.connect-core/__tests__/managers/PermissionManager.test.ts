@@ -189,6 +189,26 @@ describe('PermissionManager', () => {
     })
   })
 
+  describe('removePermissionsForSenders', () => {
+    it('removes every permission of the given senders and keeps others on the same account', async () => {
+      const perm = (accountIdentifier: string, senderId: string) =>
+        ({ accountIdentifier, senderId }) as unknown as PermissionInfo
+      await manager.addPermissions([
+        perm('acc1', 's1'),
+        perm('acc2', 's1'),
+        perm('acc1', 's2'),
+        perm('acc1', 's3')
+      ])
+      const setSpy = jest.spyOn(storage, 'set')
+
+      await manager.removePermissionsForSenders(['s1', 's2'])
+
+      await expect(manager.getPermissions()).resolves.toEqual([perm('acc1', 's3')])
+      // One write for the batch: parallel removals would overwrite each other
+      expect(setSpy).toHaveBeenCalledTimes(1)
+    })
+  })
+
   describe('removeAllPermissions', () => {
     it('clears out all stored permissions', async () => {
       const p1 = {

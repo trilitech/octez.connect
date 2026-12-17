@@ -55,9 +55,19 @@ export class PermissionManager {
     )
   }
 
+  /**
+   * Removes the permissions of every dApp for the given accounts. To remove a dApp's own
+   * permissions only, use `removePermissionsForSenders`.
+   */
   public async removePermissions(accountIdentifiers: string[]): Promise<void> {
     return this.storageManager.remove((permission: PermissionInfo) =>
       accountIdentifiers.includes(permission.accountIdentifier)
+    )
+  }
+
+  public async removePermissionsForSenders(senderIds: string[]): Promise<void> {
+    return this.storageManager.remove((permission: PermissionInfo) =>
+      senderIds.includes(permission.senderId)
     )
   }
 
