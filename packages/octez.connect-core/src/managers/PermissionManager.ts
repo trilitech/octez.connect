@@ -65,6 +65,10 @@ export class PermissionManager {
     )
   }
 
+  /**
+   * Removes every permission whose `senderId` is one of the given dApps, whatever the account, in
+   * a single storage write. Other dApps' permissions for the same accounts are kept.
+   */
   public async removePermissionsForSenders(senderIds: string[]): Promise<void> {
     return this.storageManager.remove((permission: PermissionInfo) =>
       senderIds.includes(permission.senderId)

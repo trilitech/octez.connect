@@ -557,6 +557,8 @@ export class WalletClient extends Client {
   /**
    * Removes all dApps and their permissions. `sendDisconnectToPeers` works as in `removePeer`; a
    * dApp that cannot be told does not stop the others from being told or removed.
+   * Only permissions of paired dApps are removed; to also clear any left without a dApp (a full
+   * reset), call `removeAllPermissions()`.
    *
    * @param sendDisconnectToPeers Whether to tell the dApps that the session has ended
    */
