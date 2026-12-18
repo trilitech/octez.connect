@@ -557,6 +557,8 @@ export class WalletClient extends Client {
   /**
    * Removes all dApps and their permissions. `sendDisconnectToPeers` works as in `removePeer`; a
    * dApp that cannot be told does not stop the others from being told or removed.
+   * Only permissions of paired dApps are removed; to also clear any left without a dApp (a full
+   * reset), call `removeAllPermissions()`.
    *
    * @param sendDisconnectToPeers Whether to tell the dApps that the session has ended
    */
@@ -613,17 +615,10 @@ export class WalletClient extends Client {
   private async removePermissionsForPeers(
     peersToRemove: ExtendedP2PPairingResponse[]
   ): Promise<void> {
-    const permissions = await this.permissionManager.getPermissions()
-
-    const peerIdsToRemove = peersToRemove.map((peer) => peer.senderId)
-    // Remove all permissions with origin of the specified peer
-    const permissionsToRemove = permissions.filter((permission) =>
-      peerIdsToRemove.includes(permission.appMetadata.senderId)
+    // By dApp, not by account: another dApp can have a permission for the same account
+    await this.permissionManager.removePermissionsForSenders(
+      peersToRemove.map((peer) => peer.senderId)
     )
-    const permissionIdentifiersToRemove = permissionsToRemove.map(
-      (permissionInfo) => permissionInfo.accountIdentifier
-    )
-    await this.permissionManager.removePermissions(permissionIdentifiersToRemove)
   }
 
   /**

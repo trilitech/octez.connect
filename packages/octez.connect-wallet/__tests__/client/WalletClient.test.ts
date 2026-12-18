@@ -275,8 +275,10 @@ describe('WalletClient', () => {
   describe('removePeer() / removeAllPeers()', () => {
     const peerA = { id: 'p1', senderId: 'sender-A', publicKey: 'pk-A', version: '3' } as any
     const peerB = { id: 'p2', senderId: 'sender-B', publicKey: 'pk-B', version: '3' } as any
+    // Both dApps have a permission for the same account
     const permissionOf = (peer: any) => ({
-      accountIdentifier: `account-${peer.senderId}`,
+      accountIdentifier: 'shared-account',
+      senderId: peer.senderId,
       appMetadata: { senderId: peer.senderId }
     })
 
@@ -297,10 +299,15 @@ describe('WalletClient', () => {
       }
       jest.spyOn(client as any, 'transport', 'get').mockReturnValue(Promise.resolve(transport))
 
-      const permissionManager = (client as any).permissionManager
-      permissionManager.getPermissions.mockResolvedValue([permissionOf(peerA), permissionOf(peerB)])
-      permissionManager.removePermissions.mockImplementation(async (ids: string[]) => {
-        events.push(`permissions removed ${ids.join(',')}`)
+      // The real manager: which permissions are left is what matters
+      let permissions = [permissionOf(peerA), permissionOf(peerB)]
+      const { PermissionManager } = jest.requireActual('@tezos-x/octez.connect-core')
+      ;(client as any).permissionManager = new PermissionManager({
+        get: async () => permissions,
+        set: async (_key: string, value: any) => {
+          permissions = value
+          events.push(`permissions left: ${permissions.map((p) => p.senderId).join(',')}`)
+        }
       })
 
       // Takes a few turns, so a removal that does not wait for it is recorded first
@@ -319,7 +326,13 @@ describe('WalletClient', () => {
     it('removePeer tells the dApp first, then removes it', async () => {
       await client.removePeer(peerA, true)
 
-      expect(events).toEqual(['told pk-A', 'removed pk-A', 'permissions removed account-sender-A'])
+      expect(events).toEqual(['told pk-A', 'removed pk-A', 'permissions left: sender-B'])
+    })
+
+    it("removePeer keeps another dApp's permission for the same account", async () => {
+      await client.removePeer(peerA)
+
+      await expect(client.getPermissions()).resolves.toEqual([permissionOf(peerB)])
     })
 
     it('neither method tells the dApp by default', async () => {
@@ -329,9 +342,9 @@ describe('WalletClient', () => {
       expect(send).not.toHaveBeenCalled()
       expect(events).toEqual([
         'removed pk-A',
-        'permissions removed account-sender-A',
+        'permissions left: sender-B',
         'removed all',
-        'permissions removed account-sender-A,account-sender-B'
+        'permissions left: '
       ])
     })
 
@@ -343,11 +356,7 @@ describe('WalletClient', () => {
 
       await expect(client.removePeer(peerA, true)).rejects.toThrow('relay down')
 
-      expect(events).toEqual([
-        'send failed',
-        'removed pk-A',
-        'permissions removed account-sender-A'
-      ])
+      expect(events).toEqual(['send failed', 'removed pk-A', 'permissions left: sender-B'])
     })
 
     it('removePeer still removes the dApp when the send never finishes', async () => {
@@ -362,7 +371,7 @@ describe('WalletClient', () => {
       expect(events).toEqual([])
 
       await jest.advanceTimersByTimeAsync(1)
-      expect(events).toEqual(['removed pk-A', 'permissions removed account-sender-A'])
+      expect(events).toEqual(['removed pk-A', 'permissions left: sender-B'])
       expect(settled).toBe(true)
       await expect(result).resolves.toBeUndefined()
     })
@@ -383,7 +392,7 @@ describe('WalletClient', () => {
       expect(events).toEqual([
         'told pk-A',
         'removed all',
-        'permissions removed account-sender-A,account-sender-B'
+        'permissions left: '
       ])
       expect(settled).toBe(true)
       await expect(result).resolves.toBeUndefined()
@@ -408,7 +417,7 @@ describe('WalletClient', () => {
 
       expect(events).toEqual([
         'removed all',
-        'permissions removed account-sender-A,account-sender-B'
+        'permissions left: '
       ])
       expect(settled).toBe(true)
       await expect(result).rejects.toThrow('relay down')
@@ -417,12 +426,7 @@ describe('WalletClient', () => {
     it('removeAllPeers tells every dApp first, then removes them', async () => {
       await client.removeAllPeers(true)
 
-      expect(events).toEqual([
-        'told pk-A',
-        'told pk-B',
-        'removed all',
-        'permissions removed account-sender-A,account-sender-B'
-      ])
+      expect(events).toEqual(['told pk-A', 'told pk-B', 'removed all', 'permissions left: '])
     })
 
     it('removeAllPeers: one failing dApp does not stop the others', async () => {
@@ -437,11 +441,7 @@ describe('WalletClient', () => {
 
       await expect(client.removeAllPeers(true)).rejects.toThrow('relay down')
 
-      expect(events).toEqual([
-        'told pk-B',
-        'removed all',
-        'permissions removed account-sender-A,account-sender-B'
-      ])
+      expect(events).toEqual(['told pk-B', 'removed all', 'permissions left: '])
     })
   })
 
