@@ -17,6 +17,6 @@ export interface AccountInfo extends PermissionEntity {
   connectedAt: number
   notification?: Notification
   hasVerifiedChallenge?: boolean
-  walletType: 'implicit' | 'abstracted_account'
+  walletType: 'implicit' | 'abstracted_account' | 'stateful_account'
   verificationType?: 'proof_of_event'
 }

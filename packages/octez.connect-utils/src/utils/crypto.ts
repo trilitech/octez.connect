@@ -297,20 +297,57 @@ export const signMessage = async (
   return signature
 }
 
+// A tza address (a stateful account of protocol Vienna): the Base58Check
+// prefix 06a1f1 and a 20-byte account hash.
+const TZA_PREFIX_BYTES = [6, 161, 241]
+const TZA_PAYLOAD_LENGTH = 20
+
 export const isValidAddress = (address: string): boolean => {
-  const prefixes = ['tz1', 'tz2', 'tz3', 'tz4', 'tz5', 'KT1', 'txr1', 'sr1']
+  const prefixes = ['tz1', 'tz2', 'tz3', 'tz4', 'tz5', 'tza', 'KT1', 'txr1', 'sr1']
 
   if (!prefixes.some((p) => address.toLowerCase().startsWith(p.toLowerCase()))) {
     return false
   }
 
+  let decoded: Uint8Array
   try {
-    bs58check.decode(address)
+    decoded = bs58check.decode(address)
   } catch (error) {
     return false
   }
 
+  if (address.startsWith('tza')) {
+    return (
+      decoded.length === TZA_PREFIX_BYTES.length + TZA_PAYLOAD_LENGTH &&
+      TZA_PREFIX_BYTES.every((b, i) => decoded[i] === b)
+    )
+  }
+
   return true
+}
+
+/**
+ * Check that an account's address is of the kind its wallet type says:
+ * - `abstracted_account`: a KT1 contract;
+ * - `stateful_account`: a tza account (protocol Vienna). Its address commits to a keyring,
+ *   not to one key, so it cannot be derived from the public key the wallet sends;
+ * - `implicit` (or none): anything but a tza account, whose address does come from its key.
+ */
+export const assertAddressMatchesWalletType = (
+  address: string,
+  walletType: string | undefined
+): void => {
+  if (walletType === 'abstracted_account' && !address.startsWith('KT1')) {
+    throw new Error(`Invalid abstracted account address "${address}", it should be a KT1 address`)
+  }
+  if (walletType === 'stateful_account' && !address.startsWith('tza')) {
+    throw new Error(`Invalid stateful account address "${address}", it should be a tza address`)
+  }
+  if (walletType !== 'stateful_account' && address.startsWith('tza')) {
+    throw new Error(
+      `The tza address "${address}" is a stateful account: its walletType should be "stateful_account"`
+    )
+  }
 }
 
 export function encodePoeChallengePayload(payload: string) {

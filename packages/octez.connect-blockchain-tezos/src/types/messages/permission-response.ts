@@ -24,7 +24,7 @@ export interface TezosPermissionResponse extends PermissionResponseV3<'tezos'> {
     network?: Network
     /** v4 multi-network fanout, keyed by CAIP-2 chain id. */
     accounts?: PermissionResponseAccounts
-    walletType?: 'implicit' | 'abstracted_account'
+    walletType?: 'implicit' | 'abstracted_account' | 'stateful_account'
     verificationType?: 'proof_of_event'
     threshold?: Threshold
     notification?: Notification

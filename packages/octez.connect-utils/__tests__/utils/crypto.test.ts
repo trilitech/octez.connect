@@ -1,6 +1,7 @@
 import {
   getAddressFromPublicKey,
   isValidAddress,
+  assertAddressMatchesWalletType,
   prefixPublicKey,
   isPublicKeySC,
   toHex,
@@ -322,6 +323,16 @@ describe('isValidAddress', () => {
     expect(isValidAddress('KT1PWx2mnDueood7fEmfbBDKx1D9BAnnXitn')).toBe(true)
   })
 
+  it('validates tza (stateful account) addresses', () => {
+    // A tza account on Viennanet (protocol Vienna)
+    expect(isValidAddress('tzaN71WsQQ9qXV8K35QWc3mjFEC4s1DJGC9x')).toBe(true)
+  })
+
+  it('rejects tza addresses with an invalid checksum', () => {
+    expect(isValidAddress('tzaN71WsQQ9qXV8K35QWc3mjFEC4s1DJGC9y')).toBe(false)
+    expect(isValidAddress('tzabc')).toBe(false)
+  })
+
   it('rejects addresses with wrong prefix', () => {
     expect(isValidAddress('tz5invalid')).toBe(false)
     expect(isValidAddress('xx1TGu6TN5GSez2ndXXeDX6LgUDvLzPLqgYV')).toBe(false)
@@ -335,6 +346,40 @@ describe('isValidAddress', () => {
   it('rejects empty and invalid strings', () => {
     expect(isValidAddress('')).toBe(false)
     expect(isValidAddress('invalid')).toBe(false)
+  })
+})
+
+describe('assertAddressMatchesWalletType', () => {
+  const TZA = 'tzaN71WsQQ9qXV8K35QWc3mjFEC4s1DJGC9x'
+  const TZ1 = 'tz1TGu6TN5GSez2ndXXeDX6LgUDvLzPLqgYV'
+  const KT1 = 'KT1PWx2mnDueood7fEmfbBDKx1D9BAnnXitn'
+
+  it('accepts each wallet type with its kind of address', () => {
+    expect(() => assertAddressMatchesWalletType(TZ1, 'implicit')).not.toThrow()
+    expect(() => assertAddressMatchesWalletType(TZ1, undefined)).not.toThrow()
+    expect(() => assertAddressMatchesWalletType(KT1, 'abstracted_account')).not.toThrow()
+    expect(() => assertAddressMatchesWalletType(TZA, 'stateful_account')).not.toThrow()
+  })
+
+  it('rejects an abstracted account that is not a KT1', () => {
+    expect(() => assertAddressMatchesWalletType(TZ1, 'abstracted_account')).toThrow(
+      /abstracted account/
+    )
+  })
+
+  it('rejects a stateful account that is not a tza', () => {
+    expect(() => assertAddressMatchesWalletType(TZ1, 'stateful_account')).toThrow(
+      /stateful account address/
+    )
+    expect(() => assertAddressMatchesWalletType(KT1, 'stateful_account')).toThrow(
+      /stateful account address/
+    )
+  })
+
+  it('rejects a tza address announced as anything but a stateful account', () => {
+    expect(() => assertAddressMatchesWalletType(TZA, 'implicit')).toThrow(/stateful_account/)
+    expect(() => assertAddressMatchesWalletType(TZA, undefined)).toThrow(/stateful_account/)
+    expect(() => assertAddressMatchesWalletType(TZA, 'abstracted_account')).toThrow()
   })
 })
 

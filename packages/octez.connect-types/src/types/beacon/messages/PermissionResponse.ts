@@ -10,8 +10,8 @@ import { Notification } from '../../Notification'
  * @category Message
  */
 export interface PermissionResponse extends BeaconBaseMessage {
-  address?: string // If wallet is an abstracted_account, address should be defined
-  walletType: 'implicit' | 'abstracted_account'
+  address?: string // Must be defined for an abstracted_account (KT1) or a stateful_account (tza)
+  walletType: 'implicit' | 'abstracted_account' | 'stateful_account'
   verificationType?: 'proof_of_event'
   type: BeaconMessageType.PermissionResponse
   appMetadata: AppMetadata // Some additional information about the Wallet

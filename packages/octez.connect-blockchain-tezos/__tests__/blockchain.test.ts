@@ -10,6 +10,9 @@ const MDPK_PUBLIC_KEY =
   'mdpk2A7JWfJSqYhEc2qbcPptJhHLdwzciT2TvnTxsYmeRWf5qUUZBM1Jj5qoTPz4S9AGDS7xRmnUFgbqofm62sS1h4CNfps2dwoVgY6puEcxse8UeCii5C62z4FWwoNTonF9n8bTz3s5pXap4aQSbLsp4LU3zeq5UPT4iqmHooQbHb48QwHJB2GZogFCkUJCE8jFaQpaiYyzpVseZVrD5gAA1MoVrGQB7yJPKXaBr9fNV64tYirXF1ZCVCrDsB5XK8gFpT7DtHStpt8i8CbTg58a6qs3NKHLhsDJujNrPv4BD7cV6nkdbhMyS8U82NdTETYk3xtbhm7RPVqmtJKE8FDd9iVPJMFAQ8RRvJj3mtFazroUAC4436JbPzGLcPmGWYYLSjMKBDsmydE2qqf7CsHyxiet4LmFpCZZftUCURzuuHsDCs5Kw7VPR4jE65awhD7wndEUFE5dpdH5uXBWz3Da6Es6ijEnbMPsKpN7vrtVsURvQBzqKPmuVkdd4RdLoVXVxXEk87xmRM6NgAkiN9BBKw9BCAro1ro4pc7zDSVgggcajHLF2hvE95mN7bGV6NvJRioMKhcecoVJfhDZ61JpcqjqzRouBn7F3URjGyXRsv1WhqkhDLHtA6jfeevERtrAv2VZQdXLQaWGUjX2W7wcJY1CzHh6nSYiRdotPDRHnQu2HvKuSguARuQ1UZkx6Ziv3q5fWDJ6Jtaf7ShJMXTJhcjYLFUg5QpZX5CWAkKvMVPYibuiKeGi4KN8i7JAiWXtCqPA7Ei2Afh9uiPaHPF5Z9Muptg8zj25mqwSmY4DcDm7G8B28vk2eRwgr1WPYfxcS2Q9nGioM5gw8rCeH5zAiTf9q5MZQ5ztj3pd9Q25ev8YNb3xNkPb9ic5EkspABppy7aBgYHAxc8ixxe2G5iC774jkWnF3NGKMRrTdLG3UBtfLdNUY1bXFFBvf4Yg8i66kBTRvyRSdSoxFjgrZfNiG16XAWnSqMBGHsS56NGk1736BzKw1EAhVF8GX4P2mUdFj2h1YFdcAXubv4ojsWPh8LRgRKQ2R6iw58dSWyDN48PMQT91kQZtUwX4ZNwAjSEow5yoS2NSraVLFcrt9pyE1hjKgfnSb9d6H9zKXVcUuB7bRkeXaM1qzygnbskpzJ221tgB4EgT7y9nVew2koVtT53Sr7kFki3E4fG9rvuVukwHH73kBNbJY1U25KQHtEJcAjrpsg5A8GrBS7FTxKfBH47FfqnzfJCgHag4AoaXWSm7BnzFkJWPrZ6eBVDy3NMzhQcfQNjVTUaxTH21pWGE1Jhtq9rgDufy2EezLt7MXE2YeNGBTBh3eBKGyGJZ7M86PcMFeu96kj3F3kAqmYc3umz2QsMaqmAoKU2y3BrCsBYxLoC951n5DyqBMFh7mat6PhkEZv4XLeHXxbzaWvwWMT1H8gv2wejnWNZV7kiKVreH4AjUZtmN3KRpbFUdfmyKZMJGsvgrdt3L3xXDpjnUR52W9MX72YYNvjYwJC7BpbE9Xho4MEEFcgmPrTwbg5g4dV34NqueFEqJj2EnaMKFHMrENRKMeXKt3qt7ci6bD5DJpJLmhDpCmxRF86j7BqnC27ooE9qzBVbFhFmrTk7GxJ7ov2K9Y4zuCYrUiWNexqCm971Vgpv8wuaSAMiPSwCy3VtrACfjNrJhA2PuA9xmLEj4HMTgEDRQwjUUUuZT3unZQn8wrEW8oiXN9z5P7JWt9aZNyXNLSykBTtshKkrs1HDAPKzzKpHk4pJvmU99h8fz41Ej9SsPiSyMY9tTN3shfEqEL9'
 const TZ5_ADDRESS_DERIVED = 'tz5dBkjzicFLcEp5HLwkpqbVv1tE9EVaxs6e'
 
+// A tza (stateful) account on Viennanet.
+const TZA_ADDRESS = 'tzaN71WsQQ9qXV8K35QWc3mjFEC4s1DJGC9x'
+
 const MAINNET_CAIP2 = 'tezos:NetXdQprcVkpaWU'
 const GHOSTNET_CAIP2 = 'tezos:NetXnHfVqm9iesp'
 
@@ -125,6 +128,34 @@ describe('TezosBlockchain.validateResponse (ported flat-v2 permission checks)', 
         permissionResponse({ address: TZ5_ADDRESS_DERIVED, walletType: 'abstracted_account' })
       )
     ).rejects.toThrow(/abstracted account/)
+  })
+
+  it('accepts a tza address announced as a stateful account', async () => {
+    await expect(
+      blockchain.validateResponse(
+        permissionResponse({
+          address: TZA_ADDRESS,
+          publicKey: MDPK_PUBLIC_KEY,
+          walletType: 'stateful_account'
+        })
+      )
+    ).resolves.toBeUndefined()
+  })
+
+  it('rejects a tza address announced as an implicit account', async () => {
+    await expect(
+      blockchain.validateResponse(
+        permissionResponse({ address: TZA_ADDRESS, walletType: 'implicit' })
+      )
+    ).rejects.toThrow(/stateful_account/)
+  })
+
+  it('rejects a stateful account whose address is not a tza', async () => {
+    await expect(
+      blockchain.validateResponse(
+        permissionResponse({ address: TZ5_ADDRESS_DERIVED, walletType: 'stateful_account' })
+      )
+    ).rejects.toThrow(/stateful account address/)
   })
 
   it('accepts a publicKey-only response by deriving the address', async () => {

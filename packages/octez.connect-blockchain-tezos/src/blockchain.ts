@@ -23,9 +23,9 @@ import {
 import {
   fetchWalletListsFromGitHub,
   WalletLists,
-  CONTRACT_PREFIX,
   getAddressFromPublicKey,
   isValidAddress,
+  assertAddressMatchesWalletType,
   loadWalletLists,
   prefixPublicKey,
   assertSignPayloadConsistent
@@ -169,11 +169,7 @@ export class TezosBlockchain implements Blockchain {
         throw new Error(`Invalid address: "${address}"`)
       }
 
-      if (data.walletType === 'abstracted_account' && address.substring(0, 3) !== CONTRACT_PREFIX) {
-        throw new Error(
-          `Invalid abstracted account address "${address}", it should be a ${CONTRACT_PREFIX} address`
-        )
-      }
+      assertAddressMatchesWalletType(address, data.walletType)
     }
   }
 

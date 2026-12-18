@@ -12,6 +12,7 @@ export {
   recipientString,
   signMessage,
   isValidAddress,
+  assertAddressMatchesWalletType,
   prefixPublicKey,
   encodePoeChallengePayload,
   isPublicKeySC,

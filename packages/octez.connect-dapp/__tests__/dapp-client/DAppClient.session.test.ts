@@ -180,6 +180,38 @@ describe('DAppClient pairing and session checks', () => {
     await client.destroy()
   })
 
+  it('accepts a tza address announced as a stateful account, though not derived from its key', async () => {
+    const { client, user, send, activeAddress } = await connectedDapp()
+    const tza = 'tzaN71WsQQ9qXV8K35QWc3mjFEC4s1DJGC9x'
+
+    await send(user, {
+      ...accountMessage('change_account_request', user.senderId, {
+        publicKey: user.account.publicKey,
+        address: tza
+      }),
+      walletType: 'stateful_account'
+    })
+
+    expect(await activeAddress()).toBe(tza)
+    expect((await client.getActiveAccount())?.walletType).toBe('stateful_account')
+    await client.destroy()
+  })
+
+  it('rejects a tza address announced as an implicit account', async () => {
+    const { client, user, send, activeAddress } = await connectedDapp()
+
+    await send(
+      user,
+      accountMessage('change_account_request', user.senderId, {
+        publicKey: user.account.publicKey,
+        address: 'tzaN71WsQQ9qXV8K35QWc3mjFEC4s1DJGC9x'
+      })
+    ).catch(() => undefined)
+
+    expect(await activeAddress()).toBe(user.account.address)
+    await client.destroy()
+  })
+
   it('rejects "change account" whose address does not match its public key', async () => {
     const other = await makeWallet('other')
     const { client, user, send, activeAddress } = await connectedDapp()

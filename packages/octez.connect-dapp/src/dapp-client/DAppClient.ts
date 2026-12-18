@@ -118,9 +118,9 @@ import {
   generateGUID,
   encodeTezosSignedMessage,
   signMessage,
-  CONTRACT_PREFIX,
   prefixPublicKey,
   isValidAddress,
+  assertAddressMatchesWalletType,
   getKeypairFromSeed,
   assertSignPayloadConsistent,
   SignPayloadConsistencyError
@@ -3364,6 +3364,7 @@ export class DAppClient extends Client {
           throw new Error('PublicKey or Address must be defined for multi-network account')
         }
         const address: string = p.address || (await getAddressFromPublicKey(p.publicKey))
+        assertAddressMatchesWalletType(address, message.walletType)
         // The parser keys by the address it saw; re-derive accountId if we
         // synthesized the address from a publicKey above.
         const accountIdentifier =
@@ -3525,7 +3526,8 @@ export class DAppClient extends Client {
       connectionInfo.origin !== Origin.WALLETCONNECT &&
       publicKey &&
       message.address &&
-      message.walletType !== 'abstracted_account'
+      message.walletType !== 'abstracted_account' &&
+      message.walletType !== 'stateful_account'
     ) {
       const derived = await getAddressFromPublicKey(publicKey).catch(() => undefined)
       if (derived && derived !== message.address) {
@@ -3537,14 +3539,7 @@ export class DAppClient extends Client {
       throw new Error(`Invalid address: "${address}"`)
     }
 
-    if (
-      message.walletType === 'abstracted_account' &&
-      address.substring(0, 3) !== CONTRACT_PREFIX
-    ) {
-      throw new Error(
-        `Invalid abstracted account address "${address}", it should be a ${CONTRACT_PREFIX} address`
-      )
-    }
+    assertAddressMatchesWalletType(address, message.walletType)
 
     logger.log('######## MESSAGE #######')
     logger.log('onNewAccount', message)

@@ -960,3 +960,41 @@ describe('DAppClient.requestSignPayload — payload/signing type consistency', (
     expect(sent).not.toHaveBeenCalled()
   })
 })
+
+describe('DAppClient — tza (stateful) accounts in a v4 fanout', () => {
+  // A tza account on Viennanet. Its address commits to a keyring, so it is not
+  // derived from the public key the wallet sends.
+  const TZA = 'tzaN71WsQQ9qXV8K35QWc3mjFEC4s1DJGC9x'
+  const VIENNANET = 'tezos:NetXXGRzjzGYBK5'
+
+  const build = (walletType: string) => {
+    const client = new DAppClient({
+      name: 'TestApp',
+      storage: new LocalStorage(),
+      preferredNetwork: NetworkType.MAINNET
+    })
+    const message = {
+      type: BeaconMessageType.PermissionResponse,
+      senderId: 's',
+      scopes: ['operation_request'],
+      walletType,
+      publicKey: 'edpkvGfYw3LyB1UcCahKQk4rF2tvbMUk8GFiTuMjL75uGXrpvKXhjn'
+    }
+    return (client as any).buildAccountInfosFromV4Fanout(
+      message,
+      { [VIENNANET]: { address: TZA } },
+      '4',
+      { origin: 'p2p', id: 'peer' }
+    )
+  }
+
+  it('keeps a tza account announced as a stateful account', async () => {
+    const [account] = await build('stateful_account')
+    expect(account.address).toBe(TZA)
+    expect(account.walletType).toBe('stateful_account')
+  })
+
+  it('rejects a tza account announced as an implicit account', async () => {
+    await expect(build('implicit')).rejects.toThrow(/stateful_account/)
+  })
+})

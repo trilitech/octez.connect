@@ -83,7 +83,7 @@ interface WrappedTezosPermissionResponse {
     address?: string
     network?: Network
     accounts?: PermissionResponseAccounts
-    walletType?: 'implicit' | 'abstracted_account'
+    walletType?: 'implicit' | 'abstracted_account' | 'stateful_account'
   }
 }
 
