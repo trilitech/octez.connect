@@ -112,11 +112,12 @@ async function handleApprove(approval: any): Promise<void> {
       walletState = await sendMessage<WalletState>(MessageTypes.GET_WALLET_STATE)
       render()
     } else {
-      alert('Error: ' + (result.error || 'Unknown error'))
+      throw new Error(result.error || 'Unknown error')
     }
   } catch (error) {
     console.error('Approve error:', error)
     alert('Error: ' + (error as Error).message)
+    throw error // ApprovalModal enables the Approve button again
   }
 }
 
@@ -124,15 +125,20 @@ async function handleReject(): Promise<void> {
   if (!pendingRequest) return
 
   try {
-    await sendMessage(MessageTypes.REJECT_REQUEST, {
+    const result = await sendMessage<{ success: boolean; error?: string }>(MessageTypes.REJECT_REQUEST, {
       requestId: pendingRequest.id
     })
-
-    pendingRequest = null
-    hideApprovalModal()
+    if (!result.success) {
+      throw new Error(result.error || 'Unknown error')
+    }
   } catch (error) {
     console.error('Reject error:', error)
+    alert('Error: ' + (error as Error).message)
   }
+
+  // Closed even if it failed, so the wallet stays usable. The request shows again on the next open.
+  pendingRequest = null
+  hideApprovalModal()
 }
 
 async function handleNetworkChange(network: string): Promise<void> {

@@ -400,7 +400,7 @@
               await new Promise((resolve) => setTimeout(resolve, 1000))
 
               // Send response back to DApp
-              client.respond(response)
+              client.respond(response).catch((error) => console.error('respond error', error))
             } else if (message.type === beacon.BeaconMessageType.ProofOfEventChallengeRequest) {
               const isAccepted = window.confirm(
                 'Do you want to accept the Proof Of Event Challenge ?'
@@ -422,6 +422,7 @@
                   btn.style.opacity = 1
                   btn.disabled = false
                 })
+                .catch((error) => console.error('respond error', error))
             } else {
               console.error('Only permission requests are supported in this demo')
               console.error('Received: ', message)
@@ -431,7 +432,7 @@
                 id: message.id,
                 errorType: beacon.BeaconErrorType.ABORTED_ERROR
               }
-              client.respond(response)
+              client.respond(response).catch((error) => console.error('respond error', error))
             }
 
             setStatus('')

@@ -166,7 +166,7 @@
               await new Promise((resolve) => setTimeout(resolve, 1000))
 
               // Send response back to DApp
-              client.respond(response)
+              client.respond(response).catch((error) => console.error('respond error', error))
             } else if (
               message.type === beacon.BeaconMessageType.OperationRequest &&
               typeof message.network === 'string'
@@ -184,7 +184,7 @@
                 id: message.id,
                 transactionHash: 'ooMultiNetworkE2eFakeOperationHash000000000000000000'
               }
-              client.respond(response)
+              client.respond(response).catch((error) => console.error('respond error', error))
             } else {
               console.error('Unsupported request type in this demo')
               console.error('Received: ', message)
@@ -194,7 +194,7 @@
                 id: message.id,
                 errorType: beacon.BeaconErrorType.ABORTED_ERROR
               }
-              client.respond(response)
+              client.respond(response).catch((error) => console.error('respond error', error))
             }
 
             setStatus('')

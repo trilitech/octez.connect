@@ -110,14 +110,19 @@ export abstract class Transport<
    *
    * @param message The message to send
    * @param recipient The recipient of the message
+   * @param options Passed on to the client, see `CommunicationClient.sendMessage`
    */
-  public async send(message: string, peer?: PeerInfo): Promise<void> {
+  public async send(
+    message: string,
+    peer?: PeerInfo,
+    options?: { throwOnSendError?: boolean }
+  ): Promise<void> {
     if (peer) {
-      return this.client.sendMessage(message, peer)
+      return this.client.sendMessage(message, peer, options)
     } else {
       const knownPeers = await this.getPeers()
       // A broadcast request has to be sent everywhere.
-      const promises = knownPeers.map((peerEl) => this.client.sendMessage(message, peerEl))
+      const promises = knownPeers.map((peerEl) => this.client.sendMessage(message, peerEl, options))
 
       return (await Promise.all(promises))[0]
     }

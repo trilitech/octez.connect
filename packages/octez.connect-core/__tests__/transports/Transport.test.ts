@@ -44,3 +44,23 @@ describe('Transport logging', () => {
     }
   )
 })
+
+describe('Transport.send', () => {
+  it('passes the options on to the client, for one peer and for a broadcast', async () => {
+    const peers = [{ publicKey: 'a' }, { publicKey: 'b' }]
+    const sendMessage = jest.fn().mockResolvedValue(undefined)
+    const transport = new TestTransport('test', { sendMessage }, {
+      getPeers: async () => peers
+    } as any)
+    const options = { throwOnSendError: true }
+
+    await transport.send('one', peers[0] as any, options)
+    await transport.send('all', undefined, options)
+
+    expect(sendMessage.mock.calls).toEqual([
+      ['one', peers[0], options],
+      ['all', peers[0], options],
+      ['all', peers[1], options]
+    ])
+  })
+})

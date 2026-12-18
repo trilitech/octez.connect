@@ -9,6 +9,27 @@ This is a primary package in the Trilitech-maintained octez.connect SDK line and
 ```sh
 npm install @tezos-x/octez.connect-wallet
 ```
+
+## Sending a response
+
+`respond(response)` sends the response to the dApp and forgets the request. By default the send is not awaited and a failed send is only logged, as in 5.0.6: the wallet cannot tell that the dApp did not get the response.
+
+Pass `{ throwOnSendError: true }` to find out. `respond` then waits for the send, and if it fails it rejects and keeps the request, so the response can be sent again. This may become the default in 6.0.
+
+```ts
+try {
+  await client.respond(response, { throwOnSendError: true })
+} catch (error) {
+  // Keep `response` and send the same one again later. Never sign or inject again.
+}
+```
+
+- Send the same response again. Do not sign or inject the operation a second time: the first one may already be on chain, and the user would pay twice.
+- A failed send does not prove that the dApp did not get the response. Sending it again can deliver it twice; a dApp ignores a response to a request it no longer waits for.
+- A second `respond` for a request whose response is still being sent rejects with `A response to this request is already being sent`.
+- Requests are kept in memory only. After a reload, `respond` rejects with `No matching request found!` until the same request is received again. To survive a reload, save the response under the request id, and when a request with that id arrives again, send the saved response instead of asking the user again.
+- Removing a dApp (`removePeer`, `removeAllPeers`, or a disconnect from the dApp) drops its pending requests: `respond` for them rejects with `No matching request found!`.
+
 ## Signing payloads
 
 A sign request carries a hex `payload` and a `signingType`. Treat the payload as untrusted input from the dApp and decide what to show the user from its content, not from the label alone.

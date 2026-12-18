@@ -546,4 +546,44 @@ describe('P2PCommunicationClient', () => {
       expect((client as any).client.isResolved()).toBe(true)
     })
   })
+
+  describe('sendMessage when the relay refuses the message', () => {
+    const peer = { publicKey: 'aa', relayServer: 'relay.server' } as any
+    const forbidden = { errcode: 'M_FORBIDDEN' }
+    const relayDown = new TypeError('fetch failed')
+    let sendTextMessage: jest.Mock
+
+    beforeEach(() => {
+      sendTextMessage = jest.fn()
+      ;(client as any).client.resolve({ sendTextMessage })
+      jest.spyOn(client as any, 'createCryptoBoxClient').mockResolvedValue({ send: 'key' })
+      jest.spyOn(client as any, 'getRelevantRoom').mockResolvedValue('!room:id')
+      jest.spyOn(client, 'deleteRoomIdFromRooms').mockResolvedValue(undefined)
+    })
+
+    it.each([
+      ['relay down', [relayDown]],
+      ['send cancelled', [{ code: 'ERR_CANCELED' }]],
+      ['forbidden, then relay down in the new room', [forbidden, relayDown]]
+    ])('%s: rejects only with throwOnSendError', async (_name, failures) => {
+      const failSends = () => failures.forEach((f) => sendTextMessage.mockRejectedValueOnce(f))
+
+      failSends()
+      await expect(client.sendMessage('hi', peer)).resolves.toBeUndefined()
+
+      failSends()
+      await expect(client.sendMessage('hi', peer, { throwOnSendError: true })).rejects.toBe(
+        failures[failures.length - 1]
+      )
+      expect(sendTextMessage).toHaveBeenCalledTimes(2 * failures.length)
+    })
+
+    it('forbidden, then sent in the new room: resolves with throwOnSendError', async () => {
+      sendTextMessage.mockRejectedValueOnce(forbidden).mockResolvedValueOnce(undefined)
+
+      await expect(
+        client.sendMessage('hi', peer, { throwOnSendError: true })
+      ).resolves.toBeUndefined()
+    })
+  })
 })

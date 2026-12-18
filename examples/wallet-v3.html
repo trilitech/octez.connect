@@ -121,7 +121,7 @@
                 await new Promise((resolve) => setTimeout(resolve, 1000))
 
                 // Send response back to DApp
-                client.respond(response)
+                client.respond(response).catch((error) => console.error('respond error', error))
               } else {
                 console.error('Only permission requests are supported in this demo')
                 console.error('Received: ', message)
@@ -131,7 +131,7 @@
                   id: message.id,
                   errorType: beacon.BeaconErrorType.ABORTED_ERROR
                 }
-                client.respond(response)
+                client.respond(response).catch((error) => console.error('respond error', error))
               }
             } else {
               // Flat tezos message (WalletClient registers TezosBlockchain by
@@ -155,7 +155,7 @@
                 await new Promise((resolve) => setTimeout(resolve, 1000))
 
                 // Send response back to DApp
-                client.respond(response)
+                client.respond(response).catch((error) => console.error('respond error', error))
               } else {
                 console.error('Only permission requests are supported in this demo')
                 console.error('Received: ', message)
@@ -165,7 +165,7 @@
                   id: message.id,
                   errorType: beacon.BeaconErrorType.ABORTED_ERROR
                 }
-                client.respond(response)
+                client.respond(response).catch((error) => console.error('respond error', error))
               }
             }
             setStatus('')

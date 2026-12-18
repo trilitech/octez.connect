@@ -93,5 +93,13 @@ export abstract class CommunicationClient {
   abstract unsubscribeFromEncryptedMessages(): Promise<void>
   abstract unsubscribeFromEncryptedMessage(senderPublicKey: string): Promise<void>
   // abstract send(message: string, recipient?: string): Promise<void>
-  public abstract sendMessage(message: string, peer?: PeerInfoType): Promise<void>
+  /**
+   * @param options.throwOnSendError Reject when the message could not be sent. Without it a client
+   * may log the failure and resolve, as the P2P client does: some callers do not await the send.
+   */
+  public abstract sendMessage(
+    message: string,
+    peer?: PeerInfoType,
+    options?: { throwOnSendError?: boolean }
+  ): Promise<void>
 }

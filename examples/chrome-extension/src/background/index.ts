@@ -1,7 +1,7 @@
 import { WalletClient } from '@tezos-x/octez.connect-wallet'
 import { ChromeStorage, Serializer, getSenderId } from '@tezos-x/octez.connect-core'
 import { sealCryptobox, decryptCryptoboxPayload, encryptCryptoboxPayload, secretbox_NONCEBYTES, secretbox_MACBYTES, createReceiverSessionKey, createSenderSessionKey } from '@tezos-x/octez.connect-utils'
-import { BeaconErrorType, PostMessagePairingRequest, PostMessagePairingResponse, StorageKey } from '@tezos-x/octez.connect-types'
+import { BeaconErrorType, BeaconMessageType, PostMessagePairingRequest, PostMessagePairingResponse, StorageKey } from '@tezos-x/octez.connect-types'
 import { TaquitoProvider } from '../wallet/TaquitoProvider'
 import * as WalletStorage from '../wallet/WalletStorage'
 import * as formatter from '../beacon/BeaconMessageFormatter'
@@ -18,6 +18,8 @@ let walletProvider: TaquitoProvider | null = null
 let pendingRequests: Map<string, PendingRequest> = new Map()
 let currentNetwork: NetworkConfig = { type: 'mainnet', rpcUrl: 'https://mainnet.api.tez.ie' }
 let activePeers: Map<string, { publicKey: string; senderId: string }> = new Map()
+// Requests being approved or rejected right now: a second click must not sign or inject again.
+const answering: Set<string> = new Set()
 
 /**
  * Check if there are existing peers in storage BEFORE connecting.
@@ -369,8 +371,48 @@ async function sendEncryptedResponse(response: unknown, peerPublicKey: string): 
   }
 }
 
+interface Reply {
+  response: any
+  peerPublicKey?: string
+}
+
+// A signed or injected reply is saved until it is sent. If sending fails, the next Approve sends
+// the saved reply: injecting the operation again could make the user pay twice. It is saved in
+// session storage because memory is lost when Chrome restarts the service worker.
+const replyKey = (requestId: string): string => `reply:${requestId}`
+
+async function getSavedReply(requestId: string): Promise<Reply | undefined> {
+  const key = replyKey(requestId)
+  return (await chrome.storage.session.get(key))[key] as Reply | undefined
+}
+
+/** Sends the reply to the dApp, then forgets the request. If sending throws, everything is kept. */
+async function sendReply(requestId: string, { response, peerPublicKey }: Reply): Promise<void> {
+  if (peerPublicKey) {
+    await sendEncryptedResponse(response, peerPublicKey)
+  } else {
+    // Opt in: a failed send must throw, so the saved reply is kept and sent again.
+    await (await getOrCreateWalletClient()).respond(response, { throwOnSendError: true })
+  }
+
+  pendingRequests.delete(requestId)
+  await chrome.storage.session.remove([replyKey(requestId), 'pendingRequest'])
+  await chrome.action.setBadgeText({ text: '' })
+}
+
 async function approveRequest(requestId: string, approval: any): Promise<{ success: boolean; error?: string }> {
+  if (answering.has(requestId)) {
+    return { success: false, error: 'This request is already being answered' }
+  }
+  answering.add(requestId)
+
   try {
+    const savedReply = await getSavedReply(requestId)
+    if (savedReply) {
+      await sendReply(requestId, savedReply)
+      return { success: true }
+    }
+
     const pending = pendingRequests.get(requestId)
     if (!pending) {
       throw new Error('Request not found')
@@ -434,25 +476,36 @@ async function approveRequest(requestId: string, approval: any): Promise<{ succe
         throw new Error(`Unknown request type: ${(pending.request as any).type}`)
     }
 
-    if (pending.peerPublicKey) {
-      await sendEncryptedResponse(response, pending.peerPublicKey)
-    } else {
-      await client.respond(response as any)
+    const reply: Reply = { response, peerPublicKey: pending.peerPublicKey }
+    // A permission reply is not saved: the user may choose other scopes on the next try.
+    if (pending.request.type !== 'permission') {
+      await chrome.storage.session.set({ [replyKey(requestId)]: reply })
     }
-
-    pendingRequests.delete(requestId)
-    await chrome.storage.session.remove('pendingRequest')
-    await chrome.action.setBadgeText({ text: '' })
+    await sendReply(requestId, reply)
 
     return { success: true }
   } catch (error) {
     console.error('[Background] Approve error:', error)
     return { success: false, error: (error as Error).message }
+  } finally {
+    answering.delete(requestId)
   }
 }
 
 async function rejectRequest(requestId: string): Promise<{ success: boolean; error?: string }> {
+  if (answering.has(requestId)) {
+    return { success: false, error: 'This request is already being answered' }
+  }
+  answering.add(requestId)
+
   try {
+    const savedReply = await getSavedReply(requestId)
+    if (savedReply?.response.type === BeaconMessageType.OperationResponse) {
+      throw new Error(
+        'This operation was already sent to the network and cannot be rejected. Open the wallet again and press Approve to send its result to the dApp.'
+      )
+    }
+
     const pending = pendingRequests.get(requestId)
     if (!pending) {
       throw new Error('Request not found')
@@ -465,20 +518,14 @@ async function rejectRequest(requestId: string): Promise<{ success: boolean; err
 
     const response = formatter.toBeaconError(rawRequest, BeaconErrorType.ABORTED_ERROR, senderId)
 
-    if (pending.peerPublicKey) {
-      await sendEncryptedResponse(response, pending.peerPublicKey)
-    } else {
-      await client.respond(response as any)
-    }
-
-    pendingRequests.delete(requestId)
-    await chrome.storage.session.remove('pendingRequest')
-    await chrome.action.setBadgeText({ text: '' })
+    await sendReply(requestId, { response, peerPublicKey: pending.peerPublicKey })
 
     return { success: true }
   } catch (error) {
     console.error('[Background] Reject error:', error)
     return { success: false, error: (error as Error).message }
+  } finally {
+    answering.delete(requestId)
   }
 }
 

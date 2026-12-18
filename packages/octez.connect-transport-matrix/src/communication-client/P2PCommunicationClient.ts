@@ -646,7 +646,8 @@ export class P2PCommunicationClient extends CommunicationClient {
 
   public async sendMessage(
     message: string,
-    peer: P2PPairingRequest | ExtendedP2PPairingResponse
+    peer: P2PPairingRequest | ExtendedP2PPairingResponse,
+    options?: { throwOnSendError?: boolean }
   ): Promise<void> {
     const sharedKey = await this.createCryptoBoxClient(peer.publicKey, this.keyPair!)
 
@@ -664,6 +665,11 @@ export class P2PCommunicationClient extends CommunicationClient {
     try {
       await (await this.client.promise).sendTextMessage(roomId, encryptedMessage)
     } catch (error: any) {
+      // M_FORBIDDEN is retried in a new room below.
+      if (options?.throwOnSendError && error?.errcode !== 'M_FORBIDDEN') {
+        throw error
+      }
+
       if (error?.code === 'ERR_CANCELED') {
         logger.log('sendMessage', 'request cancelled while stopping transport')
         return
@@ -677,6 +683,10 @@ export class P2PCommunicationClient extends CommunicationClient {
         try {
           await (await this.client.promise).sendTextMessage(newRoomId, encryptedMessage)
         } catch (innerError: any) {
+          if (options?.throwOnSendError) {
+            throw innerError
+          }
+
           if (innerError?.code === 'ERR_CANCELED') {
             logger.log('sendMessage', 'inner request cancelled while stopping transport')
             return
