@@ -302,10 +302,9 @@ const useConnect = (
       const link = getTzip10Link(wallet?.deepLink || '', await asSyncCode(p2pPayload))
       // In Safari an app link opens in this tab: a new one would be left behind, empty, once
       // the app opens. Other browsers keep the new tab: a same-tab navigation to an app link
-      // fires `beforeunload` on this page although it stays, which ends this tab's leadership
-      // in MultiTabChannel and shows any unsaved-changes prompt the dApp has. Web links (and a
-      // missing deepLink, which gives a relative URL) always use a new tab, so they can't
-      // replace the dApp page.
+      // fires `beforeunload` on this page although it stays, which shows any unsaved-changes
+      // prompt the dApp has. Web links (and a missing deepLink, which gives a relative URL)
+      // always use a new tab, so they can't replace the dApp page.
       const { protocol } = new URL(link, window.location.href)
       if (protocol === 'http:' || protocol === 'https:' || !isSafari(window)) {
         window.open(link, '_blank', 'noopener')
