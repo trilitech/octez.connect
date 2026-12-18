@@ -23,6 +23,10 @@ For text, prefer a framed message: `05` + `01` + 4-byte big-endian byte length +
 
 `signMessage` in `@tezos-x/octez.connect-utils` signs the bytes it is given with no watermark and no framing. It is meant for the transport keypair only. Never use it to sign with a user's account key or with a payload supplied by a dApp.
 
+## Removing a dApp
+
+Removing the last permission of a dApp should end the session and tell the dApp. `removePermission` does neither, so call `removePeer(peer, true)` at that point. It sends the disconnect message first, then removes the dApp and its permissions, even if the message cannot be sent. Delivery is not guaranteed, for example when the relay is down. Without `true` the dApp is not told and keeps showing itself as connected.
+
 ## Package provenance
 
 This package is published from the Trilitech-maintained octez.connect repository:
