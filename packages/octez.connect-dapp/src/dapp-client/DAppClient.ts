@@ -311,6 +311,8 @@ export class DAppClient extends Client {
     // registration under 'tezos' overrides this default.
     this.addBlockchain(new TezosBlockchain())
 
+    this.removeRetiredReportingData()
+
     // Subscribe to storage changes and update the active account if it changes on other tabs
     this.storage.subscribeToStorageChanged(async (event) => {
       if (event.eventType === 'storageCleared') {
@@ -611,6 +613,31 @@ export class DAppClient extends Client {
         }
       })
       .catch((err) => logger.error(err.message))
+  }
+
+  /**
+   * SDK versions before the papers.tech backend was removed stored metrics, bug-report copies and a
+   * user id on the device. Nothing reads them any more, so delete what is left. Fire-and-forget:
+   * the delete of the `beacon` database waits while a tab with an old SDK version keeps it open.
+   * Not WalletConnect's database (`WALLET_CONNECT_V2_INDEXED_DB`).
+   */
+  private removeRetiredReportingData() {
+    for (const key of [
+      StorageKey.USER_ID,
+      StorageKey.ENABLE_METRICS,
+      StorageKey.BEACON_LAST_ERROR
+    ]) {
+      this.storage.delete(key).catch((error) => logger.log('removeRetiredReportingData', error))
+    }
+
+    if (typeof indexedDB !== 'undefined') {
+      try {
+        indexedDB.deleteDatabase('beacon')
+      } catch (error) {
+        // e.g. SecurityError on an opaque origin (sandboxed iframe)
+        logger.log('removeRetiredReportingData', error)
+      }
+    }
   }
 
   private async checkIfBCLeaderExists() {

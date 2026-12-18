@@ -1,6 +1,12 @@
 // __tests__/DAppClient.test.ts
 import { DAppClient } from '../../src/dapp-client/DAppClient'
-import { BeaconErrorType, BeaconMessageType, NetworkType, SigningType } from '@tezos-x/octez.connect-types'
+import {
+  BeaconErrorType,
+  BeaconMessageType,
+  NetworkType,
+  SigningType,
+  StorageKey
+} from '@tezos-x/octez.connect-types'
 import { ExposedPromise } from '@tezos-x/octez.connect-utils'
 import { LocalStorage, DEFAULT_WALLETCONNECT_PROJECT_ID } from '@tezos-x/octez.connect-core'
 import { BeaconEvent } from '../../src/events'
@@ -213,6 +219,45 @@ describe('DAppClient — retired metrics', () => {
       expect((metricsClient as any).sendMetrics).toBeUndefined()
     }
   )
+})
+
+// SDK versions before the papers.tech removal left a `beacon` IndexedDB database and some local
+// storage keys on users' devices. A new client must delete them (and nothing else).
+describe('DAppClient — removes retired reporting data', () => {
+  const retiredKeys = [StorageKey.USER_ID, StorageKey.ENABLE_METRICS, StorageKey.BEACON_LAST_ERROR]
+
+  afterEach(() => {
+    delete (global as any).indexedDB
+  })
+
+  it.each([
+    ['', () => undefined],
+    [
+      ' even when deleteDatabase throws',
+      () => {
+        throw new Error('SecurityError')
+      }
+    ]
+  ])('deletes the beacon database and keys%s', async (_label, deleteImpl) => {
+    const deleteDatabase = jest.fn(deleteImpl)
+    ;(global as any).indexedDB = { deleteDatabase }
+
+    const storage = new LocalStorage()
+    for (const key of retiredKeys) {
+      await storage.set(key, 'old' as any)
+    }
+    await storage.set(StorageKey.MATRIX_SELECTED_NODE, 'kept')
+
+    new DAppClient({ name: 'CleanupApp', storage, preferredNetwork: NetworkType.MAINNET })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    // Only the old `beacon` database; WalletConnect's database is left alone.
+    expect(deleteDatabase.mock.calls).toEqual([['beacon']])
+    for (const key of retiredKeys) {
+      expect(await storage.get(key)).toBeUndefined()
+    }
+    expect(await storage.get(StorageKey.MATRIX_SELECTED_NODE)).toBe('kept')
+  })
 })
 
 describe('DAppClient — abort handling', () => {

@@ -1,5 +1,6 @@
 // The papers.tech backend (metrics + bug reports) has been shut down. The SDK must not call it,
-// offer the bug report form, or create the local metrics/user-id state that fed it.
+// offer the bug report form, or create the local metrics/user-id state that fed it, and it must
+// delete that state if an older SDK version left it behind.
 // Ported from ecadlabs/beacon-sdk-taquito-patches e2e/retired-reporting.spec.ts.
 import { test, expect } from '@playwright/test'
 
@@ -25,11 +26,54 @@ for (const stalePreference of [false, true]) {
     await page.route(/papers\.tech/, (route) => route.abort())
 
     if (stalePreference) {
-      // A user who had metrics enabled with an older SDK version.
-      await page.addInitScript(() => localStorage.setItem('beacon:enable_metrics', 'true'))
+      // A user who had metrics enabled with an older SDK version: seed the data it left behind on
+      // a same-origin page that does not load the SDK. The connection is closed, or it would
+      // block the SDK's delete.
+      await page.goto('http://localhost:1234/index.html')
+      await page.evaluate(async () => {
+        localStorage.setItem('beacon:enable_metrics', 'true')
+        localStorage.setItem('beacon:user-id', 'old-user-id')
+        await new Promise<void>((resolve, reject) => {
+          const request = indexedDB.open('beacon')
+          request.onupgradeneeded = () => {
+            request.result.createObjectStore('bug_report')
+            request.result.createObjectStore('metrics')
+          }
+          request.onsuccess = () => {
+            const db = request.result
+            const tx = db.transaction('metrics', 'readwrite')
+            tx.objectStore('metrics').put('old-metric', 'key')
+            tx.oncomplete = () => {
+              db.close()
+              resolve()
+            }
+            tx.onerror = () => reject(tx.error)
+          }
+          request.onerror = () => reject(request.error)
+        })
+      })
+      expect(
+        await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name))
+      ).toContain('beacon')
     }
 
     await page.goto('http://localhost:1234/dapp.html')
+
+    // The SDK deletes the old data on init (asynchronously).
+    await expect
+      .poll(() =>
+        page.evaluate(async () => ({
+          enableMetrics: localStorage.getItem('beacon:enable_metrics'),
+          userId: localStorage.getItem('beacon:user-id'),
+          databases: (await indexedDB.databases()).map((db) => db.name)
+        }))
+      )
+      .toEqual({
+        enableMetrics: null,
+        userId: null,
+        databases: expect.not.arrayContaining(['beacon'])
+      })
+
     await page.click('#requestPermission')
 
     const alert = page.locator('div.alert-wrapper-show')
@@ -38,6 +82,7 @@ for (const stalePreference of [false, true]) {
     await expect(alert.getByText(RETIRED_REPORT_TEXT)).toHaveCount(0)
     await expect(alert.locator('form')).toHaveCount(0)
 
+    // Still nothing re-created after pairing starts.
     expect(await page.evaluate(() => localStorage.getItem('beacon:user-id'))).toBeNull()
     expect(
       await page.evaluate(async () => (await indexedDB.databases()).map((db) => db.name))
