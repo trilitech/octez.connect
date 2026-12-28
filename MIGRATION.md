@@ -1,7 +1,7 @@
 # Migrating to octez.connect v5 (multi-network) — from v4.8.6
 
 **Headline:** v5 adds **multi-network support** — a single pairing can grant a dApp
-accounts on several Tezos networks at once (e.g. mainnet + ghostnet), and
+accounts on several Tezos networks at once (e.g. mainnet + shadownet), and
 operations can target a specific network by its CAIP‑2 chain id. This is the
 main reason to upgrade. Use v5.0.4 or later. 
 

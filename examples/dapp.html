@@ -49,7 +49,7 @@
     <span>Accounts:</span>
     <div id="accounts"></div>
     <br />
-    <input id="operationNetwork" value="tezos:NetXnHfVqm9iesp" />
+    <input id="operationNetwork" value="tezos:NetXsqzbfFenSTS" />
     <button id="requestOperationMultiNetwork">Request Operation On Network</button>
     <div id="operationResult"></div>
     <hr />
@@ -235,7 +235,7 @@
         },
         featuredWallets: ['kukai', 'metamask', 'airgap'],
         network: {
-          type: beacon.NetworkType.GHOSTNET
+          type: beacon.NetworkType.SHADOWNET
         }
         // matrixNodes: ['test.papers.tech', 'test2.papers.tech', 'matrix.papers.tech']
         // matrixNodes: ['beacon-node-0.papers.tech:8448']
@@ -359,7 +359,7 @@
       // --- Multi-network (v4) exercise -------------------------------------
       // Two distinct Tezos networks (CAIP-2 chain ids) the dApp asks for.
       const MULTI_NETWORK_L1 = 'tezos:NetXdQprcVkpaWU' // mainnet
-      const MULTI_NETWORK_L2 = 'tezos:NetXnHfVqm9iesp' // ghostnet
+      const MULTI_NETWORK_L2 = 'tezos:NetXsqzbfFenSTS' // shadownet
 
       // Render every persisted account (one per network on the v4 path) so the
       // e2e test can assert N accounts keyed by their chain ids.

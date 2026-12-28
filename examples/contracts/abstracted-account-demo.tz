@@ -1,0 +1,17 @@
+# Demo "abstracted account" for examples/abstracted-account.html. Test networks only.
+# Implements the contract interface of TZIP-26 (Proof of Event):
+#   entrypoint: pair %proof_of_event_challenge (bytes %challenge_id) (bytes %payload)
+#   event:      EMIT %proof_of_event (pair (bytes %challenge_id) (bytes %payload))
+# There is no owner: ANYONE can make it emit an event, so it proves nothing about identity.
+# It holds no funds: any call that sends tez fails.
+parameter (or (unit %default)
+              (pair %proof_of_event_challenge (bytes %challenge_id) (bytes %payload)));
+storage unit;
+code { PUSH mutez 0 ; AMOUNT ; COMPARE ; EQ ;
+       IF {} { PUSH string "NO_TEZ_ACCEPTED" ; FAILWITH } ;
+       UNPAIR ;
+       IF_LEFT
+         { DROP ; NIL operation }
+         { EMIT %proof_of_event (pair (bytes %challenge_id) (bytes %payload)) ;
+           NIL operation ; SWAP ; CONS } ;
+       PAIR }

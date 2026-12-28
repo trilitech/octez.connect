@@ -41,7 +41,7 @@ This interface defines what the Beacon layer needs from a wallet implementation.
 - Generate new wallet or import via mnemonic/private key
 - Connect to Tezos dApps using Beacon protocol
 - Approve/reject permission, signing, and operation requests
-- Network switching (Mainnet, Ghostnet, etc.)
+- Network switching (Mainnet, Shadownet, etc.)
 - View balance and open block explorer
 
 ## Development
