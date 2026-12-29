@@ -28,6 +28,7 @@ try {
 - A failed send does not prove that the dApp did not get the response. Sending it again can deliver it twice; a dApp ignores a response to a request it no longer waits for.
 - A second `respond` for a request whose response is still being sent rejects with `A response to this request is already being sent`.
 - Requests are kept in memory only. After a reload, `respond` rejects with `No matching request found!` until the same request is received again. To survive a reload, save the response under the request id, and when a request with that id arrives again, send the saved response instead of asking the user again.
+- A response is only sent to the dApp the request came from, never to every paired dApp. If that dApp is no longer paired, nothing is sent: with `throwOnSendError: true` `respond` rejects with `The dApp of this request is no longer paired; nothing was sent` and the request is dropped (it can never be delivered, so do not retry); without it a warning is logged.
 - Removing a dApp (`removePeer`, `removeAllPeers`, or a disconnect from the dApp) drops its pending requests: `respond` for them rejects with `No matching request found!`.
 
 ## Signing payloads
