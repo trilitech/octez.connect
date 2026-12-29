@@ -397,7 +397,7 @@ export class WalletClient extends Client {
     transport
       .addListener(async (message: unknown, connectionInfo: ConnectionContext) => {
         if (typeof message === 'string') {
-          const peer = await this.findPeer(connectionInfo.id, transport)
+          const peer = await this.findChannelPeer(connectionInfo, transport)
           const protocolVersion = this.getPeerProtocolVersion(peer)
           const deserializedMessage = (await new Serializer(protocolVersion).deserialize(
             message
