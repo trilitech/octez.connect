@@ -97,7 +97,8 @@ jest.mock('../../src/data/substrate.json', () => ({
 // Mock PostMessageTransport so we can control the returned available extensions.
 jest.mock('@tezos-x/octez.connect-transport-postmessage', () => ({
   PostMessageTransport: {
-    getAvailableExtensions: jest.fn()
+    getAvailableExtensions: jest.fn(),
+    rescanExtensions: jest.fn()
   }
 }))
 
@@ -222,6 +223,16 @@ describe('useWallets hook', () => {
     const webWallet = walletMap.get('webWallet')
     expect(webWallet).toBeDefined()
     expect(webWallet!.links[0]).toBe('http://web.testnet')
+  })
+
+  test('asks the extensions to identify themselves again when the picker opens', async () => {
+    ;(PostMessageTransport.getAvailableExtensions as any).mockResolvedValueOnce([])
+    ;(PostMessageTransport.rescanExtensions as any).mockClear()
+
+    const { result } = renderHook(() => useWallets('tezos'))
+    await waitFor(() => result.current.wallets instanceof Map)
+
+    expect(PostMessageTransport.rescanExtensions).toHaveBeenCalledTimes(1)
   })
 
   test('removes event listener on unmount', async () => {

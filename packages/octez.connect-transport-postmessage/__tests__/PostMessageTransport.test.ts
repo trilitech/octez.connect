@@ -196,3 +196,96 @@ describe('PostMessageTransport.isAvailable', () => {
     expect(await settled(result)).toBe(true)
   })
 })
+
+describe('PostMessageTransport.rescanExtensions', () => {
+  const EXT = { id: 'late-ext', name: 'Late Wallet', iconURL: 'late.png' }
+
+  /**
+   * An extension that ignores pings until `awake` is set, like Temple before a
+   * wallet exists in it. The real transport posts `ping` on `window`; here the
+   * spy plays the extension's content script and answers with a `pong`.
+   */
+  const installFakeExtension = (state: { awake: boolean }): jest.SpyInstance => {
+    const original = window.postMessage.bind(window)
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return jest.spyOn(window, 'postMessage').mockImplementation(((data: any, ...rest: any[]) => {
+      if (data?.payload === 'ping') {
+        if (state.awake) {
+          window.dispatchEvent(
+            new MessageEvent('message', {
+              data: { payload: 'pong', sender: EXT },
+              source: window,
+              origin: window.location.origin
+            })
+          )
+        }
+        return
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      ;(original as any)(data, ...rest)
+    }) as typeof window.postMessage)
+  }
+
+  const load = (): typeof PostMessageTransport => {
+    let loaded: typeof PostMessageTransport | undefined
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-var-requires
+      loaded = require('../src/PostMessageTransport').PostMessageTransport
+    })
+    return loaded as typeof PostMessageTransport
+  }
+
+  afterEach(() => jest.restoreAllMocks())
+
+  it('finds an extension that only answers after the page-load scan', async () => {
+    const state = { awake: false }
+    installFakeExtension(state)
+    const Transport = load()
+
+    expect(await Transport.getAvailableExtensions()).toEqual([])
+
+    state.awake = true
+    Transport.rescanExtensions()
+
+    expect(await Transport.getAvailableExtensions()).toEqual([EXT])
+  })
+
+  it('hands out a new list when an extension is added, so UI state sees the change', async () => {
+    const state = { awake: false }
+    installFakeExtension(state)
+    const Transport = load()
+
+    const before = await Transport.getAvailableExtensions()
+    state.awake = true
+    Transport.rescanExtensions()
+    const after = await Transport.getAvailableExtensions()
+
+    expect(after).not.toBe(before)
+    expect(before).toEqual([])
+  })
+
+  it('does not list an extension twice when scanned repeatedly', async () => {
+    const state = { awake: true }
+    installFakeExtension(state)
+    const Transport = load()
+
+    await Transport.getAvailableExtensions()
+    Transport.rescanExtensions()
+    Transport.rescanExtensions()
+
+    expect(await Transport.getAvailableExtensions()).toEqual([EXT])
+  })
+
+  it('announces a late answer with an extensionsUpdated message', async () => {
+    const state = { awake: false }
+    const spy = installFakeExtension(state)
+    const Transport = load()
+    await Transport.getAvailableExtensions()
+
+    state.awake = true
+    Transport.rescanExtensions()
+
+    expect(spy.mock.calls.some(([data]) => data === 'extensionsUpdated')).toBe(true)
+  })
+})
