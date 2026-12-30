@@ -76,6 +76,9 @@ const useWallets = (
   // Fetch and listen for extension updates
   useEffect(() => {
     PostMessageTransport.getAvailableExtensions().then(setAvailableExtensions)
+    // An extension that answered late (asleep at page load, wallet set up since) is
+    // only found by asking again; its answer arrives as an `extensionsUpdated` message.
+    PostMessageTransport.rescanExtensions()
 
     const handler = async (event: any) => {
       if (event.data === 'extensionsUpdated') {

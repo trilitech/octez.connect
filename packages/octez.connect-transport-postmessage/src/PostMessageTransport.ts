@@ -27,7 +27,8 @@ const addExtension = (extension: Extension): void => {
   }
 
   if (!extensions.some((ext) => ext.id === extension.id)) {
-    extensions.push(extension)
+    // A new array, not a push: UI state holding the previous list must see a new reference.
+    extensions = [...extensions, extension]
     windowRef.postMessage('extensionsUpdated', windowRef.location.origin)
   }
 }
@@ -100,30 +101,41 @@ export class PostMessageTransport<
     return extensionsPromise
   }
 
+  /**
+   * Asks the installed extensions to identify themselves again.
+   *
+   * The scan at page load only finds extensions that answer right away. One that
+   * was asleep, or whose wallet was set up after the page loaded, answers a later
+   * ping. Answers are merged into the list returned by `getAvailableExtensions()`
+   * (no duplicates) and announced with an `extensionsUpdated` window message.
+   */
+  public static rescanExtensions(): void {
+    PostMessageTransport.listenForExtensions()
+  }
+
   private static listenForExtensions(): void {
-    if (listeningForExtensions) {
-      return
-    }
+    if (!listeningForExtensions) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const fn = (event: any): void => {
+        if (event.source !== windowRef || event.origin !== windowRef.location.origin) {
+          // TODO: Add to error handler: console.debug('[octez.connect]: Event received from untrusted origin')
+          return
+        }
 
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const fn = (event: any): void => {
-      if (event.source !== windowRef || event.origin !== windowRef.location.origin) {
-        // TODO: Add to error handler: console.debug('[octez.connect]: Event received from untrusted origin')
-        return
+        const data = event.data as ExtensionMessage<
+          string,
+          { id: string; name: string; iconURL: string }
+        >
+        const sender = data?.sender
+        if (data && data.payload === 'pong' && sender) {
+          logger.log('getAvailableExtensions', `extension "${sender.name}" is available`, sender)
+          addExtension(sender)
+        }
       }
 
-      const data = event.data as ExtensionMessage<
-        string,
-        { id: string; name: string; iconURL: string }
-      >
-      const sender = data.sender
-      if (data && data.payload === 'pong' && sender) {
-        logger.log('getAvailableExtensions', `extension "${sender.name}" is available`, sender)
-        addExtension(sender)
-      }
+      windowRef.addEventListener('message', fn)
+      listeningForExtensions = true
     }
-
-    windowRef.addEventListener('message', fn)
 
     const message: ExtensionMessage<string> = {
       target: ExtensionMessageTarget.EXTENSION,
@@ -131,8 +143,6 @@ export class PostMessageTransport<
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     windowRef.postMessage(message as any, windowRef.location.origin)
-
-    listeningForExtensions = true
   }
 
   public async connect(): Promise<void> {
