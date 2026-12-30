@@ -15,13 +15,14 @@ const memoryStorage = () => {
   }
 }
 
-// Two pages paired with the same browser extension: both peers carry the extension's id, each has
-// its own public key.
+// Two pages paired with the same browser extension. On the wallet side a peer is a
+// PostMessagePairingRequest: it has a public key but no extension id. The extension id is only the
+// shared connection id of the messages that arrive from the extension.
 const EXTENSION_ID = 'some-extension-id'
-const pageA = { publicKey: 'aa'.repeat(32), extensionId: EXTENSION_ID, protocolVersion: 2 }
-const pageB = { publicKey: 'bb'.repeat(32), extensionId: EXTENSION_ID, protocolVersion: 3 }
+const pageA = { publicKey: 'aa'.repeat(32), protocolVersion: 2 }
+const pageB = { publicKey: 'bb'.repeat(32), protocolVersion: 3 }
 
-describe('WalletClient: an incoming message is matched to the peer whose key decrypted it', () => {
+describe('WalletClient: an incoming extension message is matched to the peer whose key decrypted it', () => {
   let client: WalletClient
   let listener: (message: unknown, context: unknown) => Promise<void>
   let versionPeers: unknown[]
@@ -61,7 +62,7 @@ describe('WalletClient: an incoming message is matched to the peer whose key dec
     await listener('serialized', context)
   }
 
-  it('resolves each page of one extension to its own peer', async () => {
+  it('finds the peer of each page by the key that decrypted the message, not by the extension id', async () => {
     await deliver({ origin: 'extension', id: EXTENSION_ID, peerPublicKey: pageA.publicKey })
     expect(versionPeers).toEqual([pageA])
 
