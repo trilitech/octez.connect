@@ -17,10 +17,16 @@ npm install @tezos-x/octez.connect-wallet
 Pass `{ throwOnSendError: true }` to find out. `respond` then waits for the send, and if it fails it rejects and keeps the request, so the response can be sent again. This may become the default in 6.0.
 
 ```ts
+import { PeerNotPairedBeaconError } from '@tezos-x/octez.connect-wallet'
+
 try {
   await client.respond(response, { throwOnSendError: true })
 } catch (error) {
-  // Keep `response` and send the same one again later. Never sign or inject again.
+  if (error instanceof PeerNotPairedBeaconError) {
+    // The dApp is not paired any more: nothing was sent and the request is dropped. Do not retry.
+    return
+  }
+  // The send failed. Keep `response` and send the same one again later. Never sign or inject again.
 }
 ```
 
@@ -28,6 +34,7 @@ try {
 - A failed send does not prove that the dApp did not get the response. Sending it again can deliver it twice; a dApp ignores a response to a request it no longer waits for.
 - A second `respond` for a request whose response is still being sent rejects with `A response to this request is already being sent`.
 - Requests are kept in memory only. After a reload, `respond` rejects with `No matching request found!` until the same request is received again. To survive a reload, save the response under the request id, and when a request with that id arrives again, send the saved response instead of asking the user again.
+- A response is only sent to the dApp the request came from, never to every paired dApp. If no paired dApp is found for the request, nothing is sent: with `throwOnSendError: true` `respond` rejects with a `PeerNotPairedBeaconError` (`errorCode` `PEER_NOT_PAIRED`, message `No paired dApp was found for this request; nothing was sent`) and the request is dropped. It can never be delivered, so do not retry. A failed send rejects with a different error and keeps the request. Without `throwOnSendError` a warning is logged.
 - Removing a dApp (`removePeer`, `removeAllPeers`, or a disconnect from the dApp) drops its pending requests: `respond` for them rejects with `No matching request found!`.
 
 ## Signing payloads

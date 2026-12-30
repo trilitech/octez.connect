@@ -52,6 +52,7 @@ import { VersionUnsupportedBeaconError } from './errors/VersionUnsupportedBeacon
 import { InvalidRequiredMinimumVersionError } from './errors/InvalidRequiredMinimumVersionError'
 import { NetworksUnsupportedBeaconError } from './errors/NetworksUnsupportedBeaconError'
 import { InvalidBeaconVersionError } from './errors/InvalidBeaconVersionError'
+import { PeerNotPairedBeaconError } from './errors/PeerNotPairedBeaconError'
 import { getLogger, Logger, setLogger } from './utils/Logger'
 import { windowRef } from './MockWindow'
 import { CommunicationClient } from './transports/clients/CommunicationClient'
@@ -87,7 +88,8 @@ export {
   VersionUnsupportedBeaconError,
   InvalidRequiredMinimumVersionError,
   NetworksUnsupportedBeaconError,
-  InvalidBeaconVersionError
+  InvalidBeaconVersionError,
+  PeerNotPairedBeaconError
 }
 
 // Transport

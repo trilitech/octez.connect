@@ -7,7 +7,8 @@ import {
   getSenderId,
   Logger,
   usesWrappedMessages,
-  Transport
+  Transport,
+  PeerNotPairedBeaconError
 } from '@tezos-x/octez.connect-core'
 
 import {
@@ -420,6 +421,12 @@ export class WalletClient extends Client {
    * pending: call `respond` again with the same response. Do not sign or inject the operation again,
    * it may already be on chain: a failed send does not prove that the dApp did not receive it.
    *
+   * A response is only ever sent to the dApp the request came from. If no paired dApp is found for
+   * the request (it was removed, or the request is not tied to a paired dApp), nothing is sent: with
+   * `throwOnSendError: true` `respond` rejects with a `PeerNotPairedBeaconError` (`errorCode`
+   * `PEER_NOT_PAIRED`) and drops the request, since it can never be delivered, so do not retry;
+   * otherwise a warning is logged. A failed send rejects with another error and keeps the request.
+   *
    * Pending requests are kept in memory only. After a reload, or once the dApp is removed,
    * `respond` throws `No matching request found!` for them.
    *
@@ -472,8 +479,11 @@ export class WalletClient extends Client {
         return
       }
 
-      await this.respondToMessage(response, request[1], { throwOnSendError: true })
+      const sent = await this.respondToMessage(response, request[1], { throwOnSendError: true })
       this.removePendingRequest(message.id)
+      if (!sent) {
+        throw new PeerNotPairedBeaconError()
+      }
     } catch (error) {
       // The matrix client rejects with the relay's response body, which can be empty.
       throw error instanceof Error
@@ -823,7 +833,10 @@ export class WalletClient extends Client {
       permissionManager: this.permissionManager,
       appMetadataManager: this.appMetadataManager,
       interceptorCallback: async (response: BeaconMessage): Promise<void> => {
-        await this.respondToMessage(response, connectionContext)
+        // An unknown peer is logged in `respondToMessage`; nothing else to do for an acknowledge.
+        await this.respondToMessage(response, connectionContext).catch((error) =>
+          logger.warn('sendAcknowledgeResponse', 'could not send the acknowledge', error)
+        )
       },
       blockchains: this.blockchains
     })
@@ -832,35 +845,33 @@ export class WalletClient extends Client {
   /**
    * An internal method to send a BeaconMessage to the DApp
    *
+   * The reply goes to the peer the connection belongs to, never to every paired peer: without a
+   * resolved peer `transport.send` would broadcast, so nothing is sent in that case.
+   *
    * @param response Send a message back to the DApp
+   * @returns `true` if the message was handed to the transport, `false` if no peer was known
    */
   private async respondToMessage(
     response: BeaconMessage,
     connectionContext: ConnectionContext,
-    options: { requireKnownPeer?: boolean; throwOnSendError?: boolean } = {}
-  ): Promise<void> {
+    options: { throwOnSendError?: boolean } = {}
+  ): Promise<boolean> {
     const transport = await this.transport
 
-    let peer: PeerInfo | undefined
-    if (connectionContext) {
-      peer = await this.findChannelPeer(connectionContext, transport)
-    }
+    const peer = connectionContext
+      ? await this.findChannelPeer(connectionContext, transport)
+      : undefined
+    if (!peer) {
+      logger.warn('respondToMessage', 'no paired dApp found for this request, nothing sent')
 
-    // Without a peer, `transport.send` broadcasts to every paired peer.
-    if (options.requireKnownPeer && !peer) {
-      logger.warn('respondToMessage', 'no known peer for this connection, nothing sent')
-
-      return
+      return false
     }
 
     const protocolVersion = this.getPeerProtocolVersion(peer)
     const serializedMessage: string = await new Serializer(protocolVersion).serialize(response)
-    const sendOptions = { throwOnSendError: options.throwOnSendError }
-    if (connectionContext) {
-      await transport.send(serializedMessage, peer, sendOptions)
-    } else {
-      await transport.send(serializedMessage, undefined, sendOptions)
-    }
+    await transport.send(serializedMessage, peer, { throwOnSendError: options.throwOnSendError })
+
+    return true
   }
 
   /** The public key of the peer a message arrived from; null where the origin carries none. */
@@ -936,8 +947,7 @@ export class WalletClient extends Client {
    *
    * The destination is the peer resolved from the connection (`findChannelPeer`: the key that
    * decrypted the message), never the `senderId` written in the message. If that peer cannot be
-   * resolved the reply is not sent (`respondToMessage` with `requireKnownPeer`): `transport.send`
-   * without a peer broadcasts to every paired peer. The error carries the request id and uses the request's dialect (flat v2 or wrapped
+   * resolved the reply is not sent (`respondToMessage` never sends without a peer). The error carries the request id and uses the request's dialect (flat v2 or wrapped
    * v3/v4), like the other refusals. PARAMETERS_INVALID_ERROR is used because the request is
    * malformed for this connection; NOT_GRANTED_ERROR would claim that a user declined it.
    */
@@ -980,7 +990,7 @@ export class WalletClient extends Client {
         return
       }
 
-      await this.respondToMessage(response, connectionContext, { requireKnownPeer: true })
+      await this.respondToMessage(response, connectionContext)
     } catch (error) {
       logger.warn('handleResponse', 'could not send the error reply', error)
     }
