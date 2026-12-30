@@ -148,7 +148,7 @@ Key points:
   single-network/legacy session it is optional.
 - New error types to handle: `NetworksUnsupportedBeaconError`,
   `VersionUnsupportedBeaconError`, `InvalidRequiredMinimumVersionError`,
-  `InvalidBeaconVersionError` (all exported from `@tezos-x/octez.connect-core`
+  `InvalidBeaconVersionError`, `PeerNotPairedBeaconError` (all exported from `@tezos-x/octez.connect-core`
   and the umbrella SDK).
 
 ### 3.2 Wallet

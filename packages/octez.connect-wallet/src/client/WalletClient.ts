@@ -7,7 +7,8 @@ import {
   getSenderId,
   Logger,
   usesWrappedMessages,
-  Transport
+  Transport,
+  PeerNotPairedBeaconError
 } from '@tezos-x/octez.connect-core'
 
 import {
@@ -420,10 +421,11 @@ export class WalletClient extends Client {
    * pending: call `respond` again with the same response. Do not sign or inject the operation again,
    * it may already be on chain: a failed send does not prove that the dApp did not receive it.
    *
-   * A response is only ever sent to the dApp the request came from. If that dApp is no longer
-   * paired, nothing is sent: with `throwOnSendError: true` `respond` rejects with `The dApp of this
-   * request is no longer paired; nothing was sent` and drops the request, since it can never be
-   * delivered; otherwise a warning is logged.
+   * A response is only ever sent to the dApp the request came from. If no paired dApp is found for
+   * the request (it was removed, or the request is not tied to a paired dApp), nothing is sent: with
+   * `throwOnSendError: true` `respond` rejects with a `PeerNotPairedBeaconError` (`errorCode`
+   * `PEER_NOT_PAIRED`) and drops the request, since it can never be delivered, so do not retry;
+   * otherwise a warning is logged. A failed send rejects with another error and keeps the request.
    *
    * Pending requests are kept in memory only. After a reload, or once the dApp is removed,
    * `respond` throws `No matching request found!` for them.
@@ -480,7 +482,7 @@ export class WalletClient extends Client {
       const sent = await this.respondToMessage(response, request[1], { throwOnSendError: true })
       this.removePendingRequest(message.id)
       if (!sent) {
-        throw new Error('The dApp of this request is no longer paired; nothing was sent')
+        throw new PeerNotPairedBeaconError()
       }
     } catch (error) {
       // The matrix client rejects with the relay's response body, which can be empty.
@@ -860,7 +862,7 @@ export class WalletClient extends Client {
       ? await this.findChannelPeer(connectionContext, transport)
       : undefined
     if (!peer) {
-      logger.warn('respondToMessage', 'no known peer for this connection, nothing sent')
+      logger.warn('respondToMessage', 'no paired dApp found for this request, nothing sent')
 
       return false
     }

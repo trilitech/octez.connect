@@ -1,4 +1,4 @@
-import { Client, getSenderId } from '@tezos-x/octez.connect-core'
+import { Client, getSenderId, Logger, PeerNotPairedBeaconError } from '@tezos-x/octez.connect-core'
 import { BeaconMessageType } from '@tezos-x/octez.connect-types'
 import { getKeypairFromSeed, toHex } from '@tezos-x/octez.connect-utils'
 import { WalletClient } from '../../src/client/WalletClient'
@@ -267,15 +267,49 @@ describe('WalletClient: a reply is never sent without a known peer', () => {
   it('throwOnSendError: rejects with a clear error, sends nothing and drops the request', async () => {
     await receiveThenLosePeer('op1')
 
-    await expect(client.respond(response('op1'), { throwOnSendError: true })).rejects.toThrow(
-      'The dApp of this request is no longer paired; nothing was sent'
-    )
+    const rejection = await client
+      .respond(response('op1'), { throwOnSendError: true })
+      .catch((error) => error)
 
+    expect(rejection).toBeInstanceOf(PeerNotPairedBeaconError)
+    expect(rejection.errorCode).toBe('PEER_NOT_PAIRED')
+    expect(rejection.message).toContain(
+      'No paired dApp was found for this request; nothing was sent'
+    )
     expect(send).not.toHaveBeenCalled()
     expect(pendingIds()).toEqual([])
     await expect(client.respond(response('op1'), { throwOnSendError: true })).rejects.toThrow(
       'No matching request found!'
     )
+  })
+
+  it('throwOnSendError: a request without a connection context rejects with the same error', async () => {
+    await (client as any).handleResponse(await operation('op4'), context())
+    await flush()
+    send.mockClear()
+    // A pending request that was never matched to a connection.
+    ;(client as any).pendingRequests[0][1] = undefined
+
+    await expect(
+      client.respond(response('op4'), { throwOnSendError: true })
+    ).rejects.toBeInstanceOf(PeerNotPairedBeaconError)
+
+    expect(send).not.toHaveBeenCalled()
+    expect(pendingIds()).toEqual([])
+  })
+
+  it('throwOnSendError: a failed send is not a PeerNotPairedBeaconError and keeps the request', async () => {
+    await (client as any).handleResponse(await operation('op5'), context())
+    await flush()
+    send.mockReset().mockRejectedValue(new Error('relay down'))
+
+    const rejection = await client
+      .respond(response('op5'), { throwOnSendError: true })
+      .catch((error) => error)
+
+    expect(rejection).not.toBeInstanceOf(PeerNotPairedBeaconError)
+    expect(rejection.message).toBe('relay down')
+    expect(pendingIds()).toEqual(['op5'])
   })
 
   it('default path: resolves, sends nothing and drops the request', async () => {
@@ -312,6 +346,24 @@ describe('WalletClient: a reply is never sent without a known peer', () => {
     await flush()
 
     expect(send).not.toHaveBeenCalled()
+  })
+
+  it('the acknowledge of a known peer whose send fails does not reject, and is logged', async () => {
+    const warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined)
+    const failure = new Error('relay down')
+    send.mockRejectedValue(failure)
+
+    await expect(
+      (client as any).sendAcknowledgeResponse(await operation('op6'), context())
+    ).resolves.toBeUndefined()
+    await flush()
+
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(warn).toHaveBeenCalledWith(
+      'sendAcknowledgeResponse',
+      'could not send the acknowledge',
+      failure
+    )
   })
 
   it('a reply to a known peer is still sent to that peer only', async () => {
