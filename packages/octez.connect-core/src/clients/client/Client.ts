@@ -348,10 +348,11 @@ export abstract class Client extends BeaconClient {
 
     return (
       peers.find((peerInfo) => peerInfo.publicKey === id) ??
-      // Newest first. `addPeer` dedupes by public key, so a wallet that rotated
-      // its beacon key -- a reinstall, a reset -- leaves the stale peer in place
-      // beside the new one, both carrying the same extension id. A fresh pairing
-      // has to shadow the stale peer, not the other way round.
+      // Newest first. A wallet that rotated its beacon key -- a reinstall, a
+      // reset -- used to leave the stale peer in place beside the new one, both
+      // carrying the same extension id. The dApp now replaces it at pairing, but
+      // peers saved before that change can still be duplicated, and a fresh
+      // pairing has to shadow the stale peer, not the other way round.
       [...peers]
         .reverse()
         .find((peerInfo) => 'extensionId' in peerInfo && peerInfo.extensionId === id)

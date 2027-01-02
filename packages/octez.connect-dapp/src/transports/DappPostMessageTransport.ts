@@ -27,6 +27,17 @@ export class DappPostMessageTransport extends PostMessageTransport<
     return this.client.listenForChannelOpening(async (peer: ExtendedPostMessagePairingResponse) => {
       logger.log('connect', `received PostMessagePairingResponse`, peer)
 
+      // An extension that pairs again with a new key (a reinstall, a reset)
+      // replaces its old peer: nobody holds the old key any more.
+      if (peer.extensionId) {
+        const stalePeers = (await this.getPeers()).filter(
+          (saved) => saved.extensionId === peer.extensionId && saved.publicKey !== peer.publicKey
+        )
+        for (const stalePeer of stalePeers) {
+          await this.removePeer(stalePeer)
+        }
+      }
+
       await this.addPeer(peer)
 
       this._isConnected = TransportStatus.CONNECTED
